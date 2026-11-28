@@ -125,5 +125,5 @@ This master benchmark aggregates and standardizes the following peer-reviewed wo
 ---
 
 ## ⚖️ 6. License & Ethics
-* Intended for non-commercial academic research, linguistic preservation, and AI benchmarking.
-* Please cite the respective original research works when publishing papers using this master dataset.
+* **Codebase & Studio UI:** Licensed under the [MIT License](LICENSE).
+* **Dataset & Citations:** Intended for non-commercial academic research, linguistic preservation, and AI benchmarking. Please cite the respective original research works when publishing papers using this master dataset.
