@@ -1,0 +1,17 @@
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Large (>50 MB) generated LLM JSONL & redundant export zip archives
+# (Regenerate anytime via: python build_dataset.py)
+data/master_llm_instruction_dataset.jsonl
+exports/
+
+# OS / IDE / Notebook checkpoints
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
