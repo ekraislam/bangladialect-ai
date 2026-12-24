@@ -1429,7 +1429,7 @@ with h_left:
         '<div class="brand-identity">'
         '<span class="bd-pill">BD</span>'
         f'<span class="brand-headline">BanglaDialect</span>'
-        f'{split_badge_html("NLP", "BanglaLRL-Master", tone="indigo", compact=True)}'
+        '<span class="meta-src-pill">BanglaLRL-Master</span>'
         '</div>'
         '<div class="brand-subtext">আঞ্চলিক উপভাষা শনাক্তকরণ ও প্রমিত রূপান্তর · ১৩টি ভাষা</div>'
         '</div>',
