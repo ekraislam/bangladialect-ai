@@ -1042,7 +1042,7 @@ def _render_single_output(res: dict) -> None:
         "standard_identity": "প্রমিত বাংলা",
         "none": "শনাক্তকরণ মোড",
     }
-    src_badge = split_badge_html("উৎস", src_label_map.get(src_kind, "বিশ্লেষণ"), tone="indigo", compact=True)
+    src_badge = f'<span class="meta-src-pill">{html.escape(src_label_map.get(src_kind, "বিশ্লেষণ"))}</span>'
 
     rag_block = ""
     if src_kind not in ("catalog", "parallel_exact", "standard_identity") and res.get("rag_exemplars"):
@@ -1051,18 +1051,18 @@ def _render_single_output(res: dict) -> None:
     cues = res.get("cues", [])
     if cues:
         cue_chips = "".join(
-            f'<span class="cue-chip cue-chip-{idx % 4}">{html.escape(w)} '
+            f'<span class="cue-chip cue-chip-{min(idx, 3)}">{html.escape(w)} '
             f'<span class="cue-score">+{to_bn(f"{s:.1f}")}</span></span>'
             for idx, (w, s) in enumerate(cues)
         )
-        cue_block = f'<div class="cue-wrap"><span class="cue-label">🔍 সূচক শব্দ:</span>{cue_chips}</div>'
+        cue_block = f'<div class="cue-wrap"><span class="cue-label">সূচক শব্দ</span>{cue_chips}</div>'
     else:
         cue_block = ""
 
     top3_rows = "".join(
         f'<div class="prob-row {"prob-row-top" if idx == 0 else ""}">'
         f'<span>{html.escape(tp["name"])}</span>'
-        f'<div class="prob-track"><div class="prob-fill" style="width:{max(2.0, min(100.0, tp["confidence"])):.1f}%;"></div></div>'
+        f'<div class="prob-track"><div class="prob-fill" style="width:{max(2.5, min(100.0, tp["confidence"])):.1f}%;"></div></div>'
         f'<span class="prob-pct">{to_bn(format(tp["confidence"], ".1f"))}%</span>'
         f'</div>'
         for idx, tp in enumerate(res["top_predictions"])
@@ -1072,12 +1072,12 @@ def _render_single_output(res: dict) -> None:
         f'<div class="master-output-card">'
         f'<div class="output-top-strip"></div>'
         f'<div class="output-meta-bar">'
-        f'<div class="dialect-title-large"><span class="dialect-pin">📍</span><span>{html.escape(info["name"])}</span>{split_badge_html("অঞ্চল", info["region"], tone="blue", compact=True)}</div>'
+        f'<div class="dialect-title-large"><span class="dialect-dot"></span><span>{html.escape(info["name"])}</span><span class="meta-region-pill">{html.escape(info["region"])}</span></div>'
         f'{confidence_badge_html(confidence)}'
         f'</div>'
         f'<div class="master-card-body">'
         f'<div class="translation-body">'
-        f'<div class="trans-header-row"><span class="trans-sub-label">✨ প্রমিত বাংলা</span>{src_badge}</div>'
+        f'<div class="trans-header-row"><span class="trans-sub-label">প্রমিত বাংলা</span>{src_badge}</div>'
         f'<div class="trans-main-text">{trans_escaped}</div>'
         f'{en_row}'
         f'{note_html}'
@@ -1085,7 +1085,7 @@ def _render_single_output(res: dict) -> None:
         f'{rag_block}'
         f'{cue_block}'
         f'<div class="prob-breakdown">'
-        f'<div class="prob-title">📊 সম্ভাব্য উপভাষার অনুপাত</div>'
+        f'<div class="prob-title">সম্ভাব্য উপভাষার অনুপাত</div>'
         f'{top3_rows}'
         f'</div>'
         f'</div>'
