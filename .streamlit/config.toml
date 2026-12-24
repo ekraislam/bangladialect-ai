@@ -8,5 +8,7 @@ font="sans serif"
 
 [server]
 headless=true
-enableCORS=false
-enableXsrfProtection=false
+showEmailPrompt=false
+
+[browser]
+gatherUsageStats=false

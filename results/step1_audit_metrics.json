@@ -1,0 +1,694 @@
+{
+  "generated_at": "2026-12-24 00:37:27",
+  "sacrebleu_version": "2.6.0",
+  "runtime_s": 122.83,
+  "leakage_audit": {
+    "classification": {
+      "raw_rows": 73834,
+      "clean_rows": 73812,
+      "dropped_degenerate": 22,
+      "train_rows": 62740,
+      "test_rows": 11072,
+      "train_intra_exact_dupes": 690,
+      "test_intra_exact_dupes": 35,
+      "test_raw_overlap_with_train_rows": 195,
+      "test_raw_overlap_pct": 1.76,
+      "test_clean_overlap_with_train_rows": 224,
+      "test_clean_overlap_pct": 2.02,
+      "test_same_label_overlap_rows": 29,
+      "test_conflicting_label_overlap_rows": 195,
+      "leak_free_test_rows": 10848,
+      "overlap_by_class": {
+        "Barishali": {
+          "leaked": 14,
+          "total": 613,
+          "pct": 2.28
+        },
+        "Chakma": {
+          "leaked": 5,
+          "total": 1827,
+          "pct": 0.27
+        },
+        "Chittagonian": {
+          "leaked": 20,
+          "total": 1341,
+          "pct": 1.49
+        },
+        "Kishoreganj": {
+          "leaked": 28,
+          "total": 1353,
+          "pct": 2.07
+        },
+        "Mymensingh": {
+          "leaked": 20,
+          "total": 461,
+          "pct": 4.34
+        },
+        "Narail": {
+          "leaked": 23,
+          "total": 1103,
+          "pct": 2.09
+        },
+        "Narsingdi": {
+          "leaked": 28,
+          "total": 870,
+          "pct": 3.22
+        },
+        "Noakhailla": {
+          "leaked": 2,
+          "total": 399,
+          "pct": 0.5
+        },
+        "Rangpuri": {
+          "leaked": 13,
+          "total": 917,
+          "pct": 1.42
+        },
+        "Standard_Bangla": {
+          "leaked": 36,
+          "total": 693,
+          "pct": 5.19
+        },
+        "Sylheti": {
+          "leaked": 13,
+          "total": 544,
+          "pct": 2.39
+        },
+        "Tangail": {
+          "leaked": 22,
+          "total": 817,
+          "pct": 2.69
+        }
+      }
+    },
+    "parallel": {
+      "raw_rows": 60019,
+      "clean_rows": 60019,
+      "train_val_rows": 54016,
+      "test_rows": 6003,
+      "train_val_intra_src_dupes": 7295,
+      "test_src_overlap_with_trainval_rows": 1581,
+      "test_src_overlap_pct": 26.34,
+      "test_exact_pair_overlap_rows": 744,
+      "test_exact_pair_overlap_pct": 12.39
+    }
+  },
+  "model_evaluations": {
+    "Calibrated_LinearSVC_cv5": {
+      "runtime_s": 23.15,
+      "all_13": {
+        "n": 11072,
+        "num_true_classes": 13,
+        "cross_script_chakma_fp": 0,
+        "accuracy_pct": 85.44,
+        "macro_p_pct": 84.26,
+        "macro_r_pct": 82.53,
+        "macro_f1_pct": 83.25,
+        "weighted_f1_pct": 85.42
+      },
+      "bengali_only_12": {
+        "n": 9245,
+        "num_true_classes": 12,
+        "cross_script_chakma_fp": 0,
+        "accuracy_pct": 82.56,
+        "macro_p_pct": 82.94,
+        "macro_r_pct": 81.08,
+        "macro_f1_pct": 81.86,
+        "weighted_f1_pct": 82.54
+      },
+      "leak_free_13": {
+        "n": 10848,
+        "num_true_classes": 13,
+        "cross_script_chakma_fp": 0,
+        "accuracy_pct": 86.85,
+        "macro_p_pct": 85.92,
+        "macro_r_pct": 84.02,
+        "macro_f1_pct": 84.81,
+        "weighted_f1_pct": 86.81
+      },
+      "leak_free_bengali_12": {
+        "n": 9026,
+        "num_true_classes": 12,
+        "cross_script_chakma_fp": 0,
+        "accuracy_pct": 84.19,
+        "macro_p_pct": 84.75,
+        "macro_r_pct": 82.69,
+        "macro_f1_pct": 83.54,
+        "weighted_f1_pct": 84.15
+      }
+    },
+    "Ref_LinearSVC_Word_CharWB": {
+      "runtime_s": 10.02,
+      "all_13": {
+        "n": 11072,
+        "num_true_classes": 13,
+        "cross_script_chakma_fp": 1,
+        "accuracy_pct": 85.28,
+        "macro_p_pct": 82.92,
+        "macro_r_pct": 83.35,
+        "macro_f1_pct": 83.1,
+        "weighted_f1_pct": 85.33
+      },
+      "bengali_only_12": {
+        "n": 9245,
+        "num_true_classes": 12,
+        "cross_script_chakma_fp": 1,
+        "accuracy_pct": 82.37,
+        "macro_p_pct": 81.5,
+        "macro_r_pct": 81.96,
+        "macro_f1_pct": 81.69,
+        "weighted_f1_pct": 82.43
+      },
+      "leak_free_13": {
+        "n": 10848,
+        "num_true_classes": 13,
+        "cross_script_chakma_fp": 1,
+        "accuracy_pct": 86.67,
+        "macro_p_pct": 84.51,
+        "macro_r_pct": 84.84,
+        "macro_f1_pct": 84.64,
+        "weighted_f1_pct": 86.7
+      },
+      "leak_free_bengali_12": {
+        "n": 9026,
+        "num_true_classes": 12,
+        "cross_script_chakma_fp": 1,
+        "accuracy_pct": 83.98,
+        "macro_p_pct": 83.23,
+        "macro_r_pct": 83.57,
+        "macro_f1_pct": 83.36,
+        "weighted_f1_pct": 84.02
+      }
+    },
+    "LogisticRegression_Bal_Word_CharWB": {
+      "runtime_s": 36.98,
+      "all_13": {
+        "n": 11072,
+        "num_true_classes": 13,
+        "cross_script_chakma_fp": 0,
+        "accuracy_pct": 85.17,
+        "macro_p_pct": 82.98,
+        "macro_r_pct": 83.37,
+        "macro_f1_pct": 83.13,
+        "weighted_f1_pct": 85.25
+      },
+      "bengali_only_12": {
+        "n": 9245,
+        "num_true_classes": 12,
+        "cross_script_chakma_fp": 0,
+        "accuracy_pct": 82.25,
+        "macro_p_pct": 81.57,
+        "macro_r_pct": 81.99,
+        "macro_f1_pct": 81.72,
+        "weighted_f1_pct": 82.35
+      },
+      "leak_free_13": {
+        "n": 10848,
+        "num_true_classes": 13,
+        "cross_script_chakma_fp": 0,
+        "accuracy_pct": 86.56,
+        "macro_p_pct": 84.58,
+        "macro_r_pct": 84.87,
+        "macro_f1_pct": 84.68,
+        "weighted_f1_pct": 86.62
+      },
+      "leak_free_bengali_12": {
+        "n": 9026,
+        "num_true_classes": 12,
+        "cross_script_chakma_fp": 0,
+        "accuracy_pct": 83.86,
+        "macro_p_pct": 83.3,
+        "macro_r_pct": 83.62,
+        "macro_f1_pct": 83.41,
+        "weighted_f1_pct": 83.92
+      }
+    },
+    "Word_TFIDF_LinearSVC_Unicode": {
+      "runtime_s": null,
+      "all_13": {
+        "n": 11072,
+        "num_true_classes": 13,
+        "cross_script_chakma_fp": 203,
+        "accuracy_pct": 78.78,
+        "macro_p_pct": 74.67,
+        "macro_r_pct": 76.26,
+        "macro_f1_pct": 75.26,
+        "weighted_f1_pct": 78.7
+      },
+      "bengali_only_12": {
+        "n": 9245,
+        "num_true_classes": 12,
+        "cross_script_chakma_fp": 203,
+        "accuracy_pct": 74.59,
+        "macro_p_pct": 73.39,
+        "macro_r_pct": 74.28,
+        "macro_f1_pct": 73.63,
+        "weighted_f1_pct": 75.54
+      },
+      "leak_free_13": {
+        "n": 10848,
+        "num_true_classes": 13,
+        "cross_script_chakma_fp": 201,
+        "accuracy_pct": 80.04,
+        "macro_p_pct": 76.04,
+        "macro_r_pct": 77.57,
+        "macro_f1_pct": 76.61,
+        "weighted_f1_pct": 79.95
+      },
+      "leak_free_bengali_12": {
+        "n": 9026,
+        "num_true_classes": 12,
+        "cross_script_chakma_fp": 201,
+        "accuracy_pct": 76.01,
+        "macro_p_pct": 74.87,
+        "macro_r_pct": 75.71,
+        "macro_f1_pct": 75.1,
+        "weighted_f1_pct": 76.95
+      }
+    },
+    "Word_TFIDF_LinearSVC_DefaultRegex": {
+      "runtime_s": null,
+      "all_13": {
+        "n": 11072,
+        "num_true_classes": 13,
+        "cross_script_chakma_fp": 635,
+        "accuracy_pct": 57.3,
+        "macro_p_pct": 50.55,
+        "macro_r_pct": 51.76,
+        "macro_f1_pct": 50.34,
+        "weighted_f1_pct": 56.51
+      },
+      "bengali_only_12": {
+        "n": 9245,
+        "num_true_classes": 12,
+        "cross_script_chakma_fp": 635,
+        "accuracy_pct": 48.86,
+        "macro_p_pct": 48.58,
+        "macro_r_pct": 47.74,
+        "macro_f1_pct": 47.43,
+        "weighted_f1_pct": 50.84
+      },
+      "leak_free_13": {
+        "n": 10848,
+        "num_true_classes": 13,
+        "cross_script_chakma_fp": 567,
+        "accuracy_pct": 58.18,
+        "macro_p_pct": 51.21,
+        "macro_r_pct": 52.49,
+        "macro_f1_pct": 51.1,
+        "weighted_f1_pct": 57.45
+      },
+      "leak_free_bengali_12": {
+        "n": 9026,
+        "num_true_classes": 12,
+        "cross_script_chakma_fp": 567,
+        "accuracy_pct": 49.73,
+        "macro_p_pct": 49.12,
+        "macro_r_pct": 48.53,
+        "macro_f1_pct": 48.15,
+        "weighted_f1_pct": 51.58
+      }
+    }
+  },
+  "five_fold_cv_ref_linearsvc": {
+    "n_splits": 5,
+    "total_clean_rows": 73812,
+    "all_13": {
+      "acc_mean": 84.93,
+      "acc_std": 0.25,
+      "macro_f1_mean": 82.77,
+      "macro_f1_std": 0.42,
+      "weighted_f1_mean": 84.96,
+      "weighted_f1_std": 0.26
+    },
+    "bengali_only_12": {
+      "acc_mean": 81.91,
+      "acc_std": 0.29,
+      "macro_f1_mean": 81.33,
+      "macro_f1_std": 0.46
+    },
+    "fold_scores_13_acc": [
+      84.81,
+      84.6,
+      85.21,
+      85.12,
+      84.91
+    ],
+    "fold_scores_13_macro_f1": [
+      82.57,
+      82.19,
+      83.34,
+      82.91,
+      82.81
+    ]
+  },
+  "mcnemar_tests": [
+    {
+      "model_a": "Calibrated LinearSVC (cv=5)",
+      "model_b": "Ref LinearSVC (C=0.45)",
+      "a_only_correct": 145,
+      "b_only_correct": 127,
+      "discordant_pairs": 272,
+      "chi2_yates": 1.062,
+      "exact_p_value": 0.302637119485995,
+      "significant_005": false,
+      "significant_001": false
+    },
+    {
+      "model_a": "Ref LinearSVC (Word+Char-WB)",
+      "model_b": "LogisticRegression (Bal.)",
+      "a_only_correct": 213,
+      "b_only_correct": 201,
+      "discordant_pairs": 414,
+      "chi2_yates": 0.292,
+      "exact_p_value": 0.588822541857975,
+      "significant_005": false,
+      "significant_001": false
+    },
+    {
+      "model_a": "Word+Char-WB LinearSVC",
+      "model_b": "Word-Only TF-IDF LinearSVC",
+      "a_only_correct": 896,
+      "b_only_correct": 177,
+      "discordant_pairs": 1073,
+      "chi2_yates": 480.451,
+      "exact_p_value": 3.812792147675567e-116,
+      "significant_005": true,
+      "significant_001": true
+    },
+    {
+      "model_a": "Unicode T_uni Word LinearSVC",
+      "model_b": "Default Regex Word LinearSVC",
+      "a_only_correct": 2878,
+      "b_only_correct": 499,
+      "discordant_pairs": 3377,
+      "chi2_yates": 1674.529,
+      "exact_p_value": 0.0,
+      "significant_005": true,
+      "significant_001": true
+    }
+  ],
+  "rag_mt_evaluation": {
+    "index_size": 42775,
+    "test_multiword_queries": 4807,
+    "leak_free_test_queries": 3753,
+    "full_test": {
+      "unrouted": {
+        "overall": {
+          "n": 4807,
+          "dial_at_1_pct": 58.79,
+          "exact_match_pct": 33.78,
+          "mean_src_cos": 0.7427,
+          "sacrebleu_intl": 55.92,
+          "chrf_pp": 67.15
+        },
+        "per_dialect": {
+          "Barishali": {
+            "n": 259,
+            "dial_at_1_pct": 6.56,
+            "exact_match_pct": 50.97,
+            "mean_src_cos": 0.8843,
+            "sacrebleu_intl": 78.41,
+            "chrf_pp": 88.79
+          },
+          "Chakma": {
+            "n": 991,
+            "dial_at_1_pct": 100.0,
+            "exact_match_pct": 13.02,
+            "mean_src_cos": 0.5872,
+            "sacrebleu_intl": 18.43,
+            "chrf_pp": 31.72
+          },
+          "Chittagonian": {
+            "n": 2548,
+            "dial_at_1_pct": 64.05,
+            "exact_match_pct": 35.83,
+            "mean_src_cos": 0.7755,
+            "sacrebleu_intl": 65.27,
+            "chrf_pp": 75.77
+          },
+          "Mymensingh": {
+            "n": 243,
+            "dial_at_1_pct": 7.0,
+            "exact_match_pct": 60.91,
+            "mean_src_cos": 0.8788,
+            "sacrebleu_intl": 80.61,
+            "chrf_pp": 90.21
+          },
+          "Noakhailla": {
+            "n": 511,
+            "dial_at_1_pct": 30.92,
+            "exact_match_pct": 29.55,
+            "mean_src_cos": 0.6775,
+            "sacrebleu_intl": 41.54,
+            "chrf_pp": 55.02
+          },
+          "Sylheti": {
+            "n": 255,
+            "dial_at_1_pct": 4.31,
+            "exact_match_pct": 59.22,
+            "mean_src_cos": 0.8749,
+            "sacrebleu_intl": 80.2,
+            "chrf_pp": 89.89
+          }
+        }
+      },
+      "routed": {
+        "overall": {
+          "n": 4807,
+          "dial_at_1_pct": 100.0,
+          "exact_match_pct": 19.78,
+          "mean_src_cos": 0.6012,
+          "sacrebleu_intl": 35.0,
+          "chrf_pp": 48.67
+        },
+        "per_dialect": {
+          "Barishali": {
+            "n": 259,
+            "dial_at_1_pct": 100.0,
+            "exact_match_pct": 0.0,
+            "mean_src_cos": 0.4917,
+            "sacrebleu_intl": 11.06,
+            "chrf_pp": 31.01
+          },
+          "Chakma": {
+            "n": 991,
+            "dial_at_1_pct": 100.0,
+            "exact_match_pct": 13.02,
+            "mean_src_cos": 0.5872,
+            "sacrebleu_intl": 18.43,
+            "chrf_pp": 31.72
+          },
+          "Chittagonian": {
+            "n": 2548,
+            "dial_at_1_pct": 100.0,
+            "exact_match_pct": 32.26,
+            "mean_src_cos": 0.6729,
+            "sacrebleu_intl": 58.43,
+            "chrf_pp": 68.12
+          },
+          "Mymensingh": {
+            "n": 243,
+            "dial_at_1_pct": 100.0,
+            "exact_match_pct": 0.0,
+            "mean_src_cos": 0.5056,
+            "sacrebleu_intl": 12.66,
+            "chrf_pp": 33.63
+          },
+          "Noakhailla": {
+            "n": 511,
+            "dial_at_1_pct": 100.0,
+            "exact_match_pct": 0.0,
+            "mean_src_cos": 0.4404,
+            "sacrebleu_intl": 5.9,
+            "chrf_pp": 25.29
+          },
+          "Sylheti": {
+            "n": 255,
+            "dial_at_1_pct": 100.0,
+            "exact_match_pct": 0.0,
+            "mean_src_cos": 0.4639,
+            "sacrebleu_intl": 10.17,
+            "chrf_pp": 29.51
+          }
+        }
+      }
+    },
+    "leak_free_test": {
+      "unrouted": {
+        "overall": {
+          "n": 3753,
+          "dial_at_1_pct": 72.24,
+          "exact_match_pct": 23.53,
+          "mean_src_cos": 0.6704,
+          "sacrebleu_intl": 46.2,
+          "chrf_pp": 59.29
+        },
+        "per_dialect": {
+          "Barishali": {
+            "n": 157,
+            "dial_at_1_pct": 10.19,
+            "exact_match_pct": 40.13,
+            "mean_src_cos": 0.8092,
+            "sacrebleu_intl": 74.65,
+            "chrf_pp": 86.25
+          },
+          "Chakma": {
+            "n": 932,
+            "dial_at_1_pct": 100.0,
+            "exact_match_pct": 13.2,
+            "mean_src_cos": 0.5611,
+            "sacrebleu_intl": 18.04,
+            "chrf_pp": 31.55
+          },
+          "Chittagonian": {
+            "n": 2035,
+            "dial_at_1_pct": 77.54,
+            "exact_match_pct": 26.49,
+            "mean_src_cos": 0.719,
+            "sacrebleu_intl": 57.71,
+            "chrf_pp": 70.05
+          },
+          "Mymensingh": {
+            "n": 130,
+            "dial_at_1_pct": 13.08,
+            "exact_match_pct": 30.0,
+            "mean_src_cos": 0.7735,
+            "sacrebleu_intl": 67.35,
+            "chrf_pp": 83.46
+          },
+          "Noakhailla": {
+            "n": 348,
+            "dial_at_1_pct": 45.11,
+            "exact_match_pct": 14.08,
+            "mean_src_cos": 0.5264,
+            "sacrebleu_intl": 24.4,
+            "chrf_pp": 39.03
+          },
+          "Sylheti": {
+            "n": 151,
+            "dial_at_1_pct": 7.28,
+            "exact_match_pct": 46.36,
+            "mean_src_cos": 0.7888,
+            "sacrebleu_intl": 74.98,
+            "chrf_pp": 86.95
+          }
+        }
+      },
+      "routed": {
+        "overall": {
+          "n": 3753,
+          "dial_at_1_pct": 100.0,
+          "exact_match_pct": 19.0,
+          "mean_src_cos": 0.6001,
+          "sacrebleu_intl": 33.62,
+          "chrf_pp": 47.33
+        },
+        "per_dialect": {
+          "Barishali": {
+            "n": 157,
+            "dial_at_1_pct": 100.0,
+            "exact_match_pct": 0.0,
+            "mean_src_cos": 0.4813,
+            "sacrebleu_intl": 10.13,
+            "chrf_pp": 30.37
+          },
+          "Chakma": {
+            "n": 932,
+            "dial_at_1_pct": 100.0,
+            "exact_match_pct": 13.2,
+            "mean_src_cos": 0.5611,
+            "sacrebleu_intl": 18.04,
+            "chrf_pp": 31.55
+          },
+          "Chittagonian": {
+            "n": 2035,
+            "dial_at_1_pct": 100.0,
+            "exact_match_pct": 28.99,
+            "mean_src_cos": 0.6742,
+            "sacrebleu_intl": 56.55,
+            "chrf_pp": 66.35
+          },
+          "Mymensingh": {
+            "n": 130,
+            "dial_at_1_pct": 100.0,
+            "exact_match_pct": 0.0,
+            "mean_src_cos": 0.5062,
+            "sacrebleu_intl": 11.34,
+            "chrf_pp": 32.6
+          },
+          "Noakhailla": {
+            "n": 348,
+            "dial_at_1_pct": 100.0,
+            "exact_match_pct": 0.0,
+            "mean_src_cos": 0.4205,
+            "sacrebleu_intl": 4.93,
+            "chrf_pp": 23.52
+          },
+          "Sylheti": {
+            "n": 151,
+            "dial_at_1_pct": 100.0,
+            "exact_match_pct": 0.0,
+            "mean_src_cos": 0.4589,
+            "sacrebleu_intl": 10.22,
+            "chrf_pp": 29.3
+          }
+        }
+      }
+    }
+  },
+  "qualitative_classification_examples": [
+    {
+      "case_type": "Correct (Indigenous Script)",
+      "text": "𑄡𑄬𑄙𑄧𑄇𑄴 𑄈𑄟𑄴 𑄉𑄧𑄢𑄧𑄁",
+      "true_label": "Chakma",
+      "pred_label": "Chakma",
+      "confidence_pct": 85.4,
+      "leak_free": true
+    },
+    {
+      "case_type": "Correct (Regional Dialect)",
+      "text": "ইতাত্তুন বই ফইরতো এফফোডাও গম ন লাগে",
+      "true_label": "Chittagonian",
+      "pred_label": "Chittagonian",
+      "confidence_pct": 96.9,
+      "leak_free": true
+    },
+    {
+      "case_type": "Error (Central-Haor Continuum)",
+      "text": "তগো সময় ফ্রেন্ড অইছলাম।",
+      "true_label": "Narsingdi",
+      "pred_label": "Kishoreganj",
+      "confidence_pct": 51.7,
+      "leak_free": true
+    },
+    {
+      "case_type": "Error (Standard Proximity)",
+      "text": "আমি আজকে সকালে ফুটবল খেলছি",
+      "true_label": "Mymensingh",
+      "pred_label": "Standard_Bangla",
+      "confidence_pct": 67.0,
+      "leak_free": true
+    }
+  ],
+  "qualitative_rag_examples": [
+    {
+      "case_type": "RAG Exact Transfer (Unseen)",
+      "dialect": "Barishali",
+      "input": "এউক্কা পোলা এউক্কা বিছনা গোনে আর এউক্কা বিছানায় লাপ দেতেয়াছে",
+      "gold_standard": "একটি ছেলে এক বিছানা থেকে অন্য বিছানায় লাফ দিচ্ছে",
+      "rag_output": "একটি ছেলে এক বিছানা থেকে অন্য বিছানায় লাফ দিচ্ছে",
+      "retrieved_dialect": "Chittagonian",
+      "cosine_sim": 0.892
+    },
+    {
+      "case_type": "RAG Partial / Error (Unseen)",
+      "dialect": "Chittagonian",
+      "input": "কেন আচো?",
+      "gold_standard": "কেমন আছো ?",
+      "rag_output": "আপনি কেমন আছেন?",
+      "retrieved_dialect": "Chittagonian",
+      "cosine_sim": 0.612
+    }
+  ]
+}

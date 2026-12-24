@@ -1,11 +1,58 @@
-import streamlit as st
-import pandas as pd
-import numpy as np
-import joblib
-import os
 import html
+import importlib
+import io
 import json
+import os
+import sys
+
+import joblib
+import numpy as np
+import pandas as pd
+import streamlit as st
 import streamlit.components.v1 as components
+
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+if APP_DIR not in sys.path:
+    sys.path.insert(0, APP_DIR)
+
+# Reload UI & NLP submodules safely when files change on disk in a running Streamlit server
+_UI_MTIMES = getattr(sys, "_bangla_ui_mtimes", {})
+_reloaded_base = False
+for _mod_name in ("core_nlp", "ui.benchmarks", "ui.theme", "ui.dataset_explorer", "ui.model_analytics"):
+    if _mod_name in sys.modules:
+        _mod = sys.modules[_mod_name]
+        _mfile = getattr(_mod, "__file__", None)
+        if _mfile and os.path.exists(_mfile):
+            _mtime = os.path.getmtime(_mfile)
+            _need_reload = (_UI_MTIMES.get(_mod_name) != _mtime) or (
+                _reloaded_base and _mod_name in ("ui.dataset_explorer", "ui.model_analytics")
+            )
+            if _need_reload:
+                importlib.reload(_mod)
+                _UI_MTIMES[_mod_name] = _mtime
+                if _mod_name in ("core_nlp", "ui.benchmarks", "ui.theme"):
+                    _reloaded_base = True
+
+from core_nlp import (
+    DIALECT_LEXICON,
+    build_rag_retriever,
+    clean_indic_text,
+    extract_model_cues,
+    normalize_with_lexicon,
+    predict_texts_with_probs,
+    retrieve_rag_exemplars,
+)
+from ui.benchmarks import LIVE_MODEL_INFO
+from ui.dataset_explorer import render_dataset_explorer
+from ui.model_analytics import render_model_analytics
+from ui.theme import get_app_css, get_theme_tokens, split_badge_html, to_bn
+
+for _mod_name in ("core_nlp", "ui.benchmarks", "ui.theme", "ui.dataset_explorer", "ui.model_analytics"):
+    if _mod_name not in _UI_MTIMES and _mod_name in sys.modules:
+        _mfile = getattr(sys.modules[_mod_name], "__file__", None)
+        if _mfile and os.path.exists(_mfile):
+            _UI_MTIMES[_mod_name] = os.path.getmtime(_mfile)
+sys._bangla_ui_mtimes = _UI_MTIMES
 
 # --- Page Configuration ---
 st.set_page_config(
@@ -20,642 +67,30 @@ if "theme_mode" not in st.session_state:
     st.session_state.theme_mode = "light"
 
 is_dark = st.session_state.theme_mode == "dark"
+t = get_theme_tokens(is_dark)
 
-# --- Editorial Studio Design Tokens (High-Contrast Day & Dark Modes) ---
-if is_dark:
-    APP_BG = "#0B0F17"
-    CARD_BG = "#141A24"
-    CARD_BORDER = "#2B3648"
-    CARD_SHADOW = "0 4px 24px rgba(0, 0, 0, 0.45)"
+CONF_HIGH_BG, CONF_HIGH_BD, CONF_HIGH_TX = t["CONF_HIGH_BG"], t["CONF_HIGH_BD"], t["CONF_HIGH_TX"]
+CONF_MID_BG, CONF_MID_BD, CONF_MID_TX = t["CONF_MID_BG"], t["CONF_MID_BD"], t["CONF_MID_TX"]
+CONF_LOW_BG, CONF_LOW_BD, CONF_LOW_TX = t["CONF_LOW_BG"], t["CONF_LOW_BD"], t["CONF_LOW_TX"]
+THEME_LABEL = t["THEME_LABEL"]
 
-    SOFT_SURFACE = "#1B2332"
-    SOFT_BORDER = "#2B3648"
-
-    TEXT_MAIN = "#F8FAFC"
-    TEXT_MUTED = "#CBD5E1"
-    TEXT_FAINT = "#94A3B8"
-
-    TEXTAREA_BG = "#111620"
-    TEXTAREA_BORDER = "#334155"
-    TEXTAREA_COLOR = "#F8FAFC"
-    PLACEHOLDER_COLOR = "#94A3B8"
-
-    CHIP_BG = "#1A2230"
-    CHIP_BORDER = "#3B4960"
-    CHIP_TEXT = "#F8FAFC"
-    CHIP_HOVER_BG = "#242F42"
-    CHIP_HOVER_BORDER = "#64748B"
-
-    CTA_BG = "#0D9488"
-    CTA_TEXT = "#FFFFFF"
-    CTA_SHADOW = "0 2px 12px rgba(13, 148, 136, 0.35)"
-
-    META_BG = "#1B2332"
-    META_BORDER = "#2B3648"
-
-    OUTPUT_CARD_BG = "#141A24"
-    OUTPUT_BORDER = "#2B3648"
-    OUTPUT_ACCENT = "#2DD4BF"
-    OUTPUT_HERO_TEXT = "#FFFFFF"
-    OUTPUT_TAG = "#2DD4BF"
-
-    COMP_BG = "#111620"
-    COMP_BORDER = "#2B3648"
-
-    MENU_BG = "#1A2230"
-    MENU_HOVER_BG = "#242F42"
-    MENU_TEXT = "#F8FAFC"
-
-    CONF_HIGH_BG, CONF_HIGH_BD, CONF_HIGH_TX = "rgba(16, 185, 129, 0.16)", "rgba(16, 185, 129, 0.35)", "#34D399"
-    CONF_MID_BG, CONF_MID_BD, CONF_MID_TX = "rgba(245, 158, 11, 0.16)", "rgba(245, 158, 11, 0.35)", "#FBBF24"
-    CONF_LOW_BG, CONF_LOW_BD, CONF_LOW_TX = "rgba(148, 163, 184, 0.15)", "rgba(148, 163, 184, 0.30)", "#CBD5E1"
-
-    THEME_LABEL = "☀ লাইট মোড"
-else:
-    APP_BG = "#F4F6F9"
-    CARD_BG = "#FFFFFF"
-    CARD_BORDER = "#CBD5E1"
-    CARD_SHADOW = "0 1px 3px rgba(15, 23, 42, 0.05), 0 6px 18px rgba(15, 23, 42, 0.04)"
-
-    SOFT_SURFACE = "#F8FAFC"
-    SOFT_BORDER = "#CBD5E1"
-
-    TEXT_MAIN = "#0F172A"
-    TEXT_MUTED = "#334155"
-    TEXT_FAINT = "#475569"
-
-    TEXTAREA_BG = "#FFFFFF"
-    TEXTAREA_BORDER = "#CBD5E1"
-    TEXTAREA_COLOR = "#0F172A"
-    PLACEHOLDER_COLOR = "#64748B"
-
-    CHIP_BG = "#FFFFFF"
-    CHIP_BORDER = "#CBD5E1"
-    CHIP_TEXT = "#0F172A"
-    CHIP_HOVER_BG = "#F1F5F9"
-    CHIP_HOVER_BORDER = "#64748B"
-
-    CTA_BG = "#0F172A"
-    CTA_TEXT = "#FFFFFF"
-    CTA_SHADOW = "0 2px 8px rgba(15, 23, 42, 0.16)"
-
-    META_BG = "#FFFFFF"
-    META_BORDER = "#CBD5E1"
-
-    OUTPUT_CARD_BG = "#FFFFFF"
-    OUTPUT_BORDER = "#CBD5E1"
-    OUTPUT_ACCENT = "#0F766E"
-    OUTPUT_HERO_TEXT = "#0F172A"
-    OUTPUT_TAG = "#0F766E"
-
-    COMP_BG = "#F8FAFC"
-    COMP_BORDER = "#CBD5E1"
-
-    MENU_BG = "#FFFFFF"
-    MENU_HOVER_BG = "#F1F5F9"
-    MENU_TEXT = "#0F172A"
-
-    CONF_HIGH_BG, CONF_HIGH_BD, CONF_HIGH_TX = "#DCFCE7", "#86EFAC", "#166534"
-    CONF_MID_BG, CONF_MID_BD, CONF_MID_TX = "#FEF3C7", "#FCD34D", "#92400E"
-    CONF_LOW_BG, CONF_LOW_BD, CONF_LOW_TX = "#F1F5F9", "#CBD5E1", "#334155"
-
-    THEME_LABEL = "☾ ডার্ক মোড"
-
-# --- Editorial CSS: Streamlit 1.67 Native Selectors for Crystal Clear Day & Dark Modes ---
-st.markdown(f"""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
-
-html, body, [class*="css"], .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"], .main {{
-    font-family: 'Hind Siliguri', 'Plus Jakarta Sans', sans-serif !important;
-    background-color: {APP_BG} !important;
-    color: {TEXT_MAIN} !important;
-    -webkit-font-smoothing: antialiased;
-}}
-
-.block-container {{
-    padding-top: 1.6rem !important;
-    padding-bottom: 2.5rem !important;
-    max-width: 1220px !important;
-}}
-
-/* Brand Masthead */
-.brand-wrap {{
-    padding-bottom: 0.9rem;
-    border-bottom: 1px solid {CARD_BORDER};
-    margin-bottom: 1.25rem;
-}}
-.brand-identity {{
-    display: inline-flex;
-    align-items: center;
-    gap: 12px;
-}}
-.bd-pill {{
-    background: {CTA_BG};
-    color: {CTA_TEXT};
-    font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: 0.85rem;
-    font-weight: 800;
-    letter-spacing: 0.06em;
-    padding: 5px 11px;
-    border-radius: 8px;
-}}
-.brand-headline {{
-    font-size: 2.05rem;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    color: {TEXT_MAIN};
-    line-height: 1.2;
-}}
-.brand-subtext {{
-    font-size: 1.02rem;
-    color: {TEXT_MUTED};
-    margin-top: 4px;
-    line-height: 1.5;
-}}
-
-/* Section Bar */
-.section-meta-bar {{
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-bottom: 0.65rem;
-}}
-.section-meta-label {{
-    font-size: 0.96rem;
-    font-weight: 700;
-    color: {TEXT_MAIN};
-}}
-.active-dialect-pill {{
-    display: inline-flex;
-    align-items: center;
-    font-size: 0.88rem;
-    font-weight: 600;
-    color: {TEXT_MAIN};
-    background: {META_BG};
-    border: 1px solid {META_BORDER};
-    padding: 3px 12px;
-    border-radius: 999px;
-}}
-
-/* Secondary Buttons & Popover Trigger (Descendant combinator matches buttons WITH help= tooltips!) */
-.stButton button,
-div[data-testid="stPopover"] button,
-button[data-testid="stPopoverButton"] {{
-    background: {CHIP_BG} !important;
-    border: 1px solid {CHIP_BORDER} !important;
-    border-radius: 10px !important;
-    padding: 7px 14px !important;
-    min-height: 42px !important;
-    box-shadow: none !important;
-    transition: all 0.16s ease !important;
-    overflow: hidden !important;
-}}
-.stButton button,
-.stButton button div,
-.stButton button p,
-.stButton button span,
-div[data-testid="stPopover"] button,
-div[data-testid="stPopover"] button div,
-div[data-testid="stPopover"] button p,
-div[data-testid="stPopover"] button span,
-button[data-testid="stPopoverButton"],
-button[data-testid="stPopoverButton"] * {{
-    color: {CHIP_TEXT} !important;
-    font-size: 0.94rem !important;
-    font-weight: 600 !important;
-    line-height: 1.25 !important;
-    white-space: normal !important;
-    text-align: center !important;
-    overflow: hidden !important;
-}}
-.stButton button svg,
-div[data-testid="stPopover"] button svg,
-button[data-testid="stPopoverButton"] svg {{
-    color: {CHIP_TEXT} !important;
-    fill: currentColor !important;
-}}
-.stButton button:hover,
-div[data-testid="stPopover"] button:hover,
-button[data-testid="stPopoverButton"]:hover {{
-    background-color: {CHIP_HOVER_BG} !important;
-    border-color: {CHIP_HOVER_BORDER} !important;
-}}
-
-/* Primary Button */
-.stButton button[kind="primary"],
-.stButton button[data-testid="stBaseButton-primary"] {{
-    background: {CTA_BG} !important;
-    border: 1px solid transparent !important;
-    border-radius: 10px !important;
-    padding: 8px 16px !important;
-    min-height: 42px !important;
-    box-shadow: {CTA_SHADOW} !important;
-}}
-.stButton button[kind="primary"],
-.stButton button[kind="primary"] div,
-.stButton button[kind="primary"] p,
-.stButton button[kind="primary"] span,
-.stButton button[data-testid="stBaseButton-primary"],
-.stButton button[data-testid="stBaseButton-primary"] div,
-.stButton button[data-testid="stBaseButton-primary"] p,
-.stButton button[data-testid="stBaseButton-primary"] span {{
-    color: {CTA_TEXT} !important;
-    font-size: 0.95rem !important;
-    font-weight: 600 !important;
-}}
-.stButton button[kind="primary"]:hover,
-.stButton button[data-testid="stBaseButton-primary"]:hover {{
-    opacity: 0.92 !important;
-}}
-
-/* Selectbox (Streamlit 1.67 React Aria DOM) */
-div[data-testid="stSelectbox"] div:has(> input) {{
-    background-color: {CHIP_BG} !important;
-    border: 1px solid {CHIP_BORDER} !important;
-    border-radius: 10px !important;
-    min-height: 42px !important;
-    padding: 0 12px !important;
-    box-shadow: none !important;
-}}
-div[data-testid="stSelectbox"] input {{
-    color: {CHIP_TEXT} !important;
-    background: transparent !important;
-    font-size: 0.94rem !important;
-    font-weight: 600 !important;
-    font-family: 'Hind Siliguri', sans-serif !important;
-}}
-div[data-testid="stSelectbox"] input::placeholder {{
-    color: {TEXT_MUTED} !important;
-    opacity: 1 !important;
-}}
-div[data-testid="stSelectbox"] button {{
-    background: transparent !important;
-    border: none !important;
-    min-height: auto !important;
-    padding: 2px !important;
-    color: {CHIP_TEXT} !important;
-}}
-div[data-testid="stSelectbox"] svg {{
-    color: {CHIP_TEXT} !important;
-    fill: currentColor !important;
-}}
-
-/* Dropdown Virtual Menu & Popover Floating Portals */
-div[data-testid="stSelectboxVirtualDropdown"],
-div[data-testid="stSelectboxVirtualDropdown"] > div,
-div[data-testid="stPopoverBody"],
-div[data-baseweb="popover"],
-ul[data-baseweb="menu"] {{
-    background-color: {MENU_BG} !important;
-    border: 1px solid {CARD_BORDER} !important;
-    border-radius: 12px !important;
-    color: {MENU_TEXT} !important;
-}}
-div[data-testid="stSelectboxVirtualDropdown"] [role="option"],
-div[data-testid="stSelectboxVirtualDropdown"] li,
-ul[data-baseweb="menu"] li {{
-    background-color: {MENU_BG} !important;
-    color: {MENU_TEXT} !important;
-}}
-div[data-testid="stSelectboxVirtualDropdown"] [role="option"] *,
-div[data-testid="stSelectboxVirtualDropdown"] li *,
-ul[data-baseweb="menu"] li * {{
-    color: {MENU_TEXT} !important;
-}}
-div[data-testid="stSelectboxVirtualDropdown"] [role="option"]:hover,
-div[data-testid="stSelectboxVirtualDropdown"] [role="option"][data-focused="true"],
-div[data-testid="stSelectboxVirtualDropdown"] [role="option"][data-item-hl="true"],
-div[data-testid="stSelectboxVirtualDropdown"] [role="option"][aria-selected="true"],
-ul[data-baseweb="menu"] li:hover,
-ul[data-baseweb="menu"] li[aria-selected="true"] {{
-    background-color: {MENU_HOVER_BG} !important;
-    color: {TEXT_MAIN} !important;
-}}
-
-/* Popover Inner Controls, Checkboxes, Captions, Toasts */
-div[data-testid="stPopoverBody"] p,
-div[data-testid="stPopoverBody"] span,
-div[data-testid="stPopoverBody"] label,
-.stCheckbox label,
-.stCheckbox label p,
-[data-testid="stCaptionContainer"] p {{
-    color: {TEXT_MAIN} !important;
-}}
-div[data-testid="stToast"] {{
-    background-color: {CARD_BG} !important;
-    color: {TEXT_MAIN} !important;
-    border: 1px solid {CARD_BORDER} !important;
-}}
-
-/* TextArea (Streamlit 1.67 stTextAreaRootElement + Clean Single Border) */
-div[data-testid="stTextAreaRootElement"] {{
-    background-color: {TEXTAREA_BG} !important;
-    border: 1px solid {TEXTAREA_BORDER} !important;
-    border-radius: 14px !important;
-    box-shadow: {CARD_SHADOW} !important;
-    padding: 4px !important;
-    transition: border-color 0.16s ease, box-shadow 0.16s ease !important;
-}}
-div[data-testid="stTextAreaRootElement"] textarea,
-.stTextArea textarea {{
-    background-color: transparent !important;
-    border: none !important;
-    color: {TEXTAREA_COLOR} !important;
-    caret-color: {TEXTAREA_COLOR} !important;
-    font-size: 1.24rem !important;
-    line-height: 1.75 !important;
-    min-height: 230px !important;
-    padding: 12px 14px !important;
-    box-shadow: none !important;
-}}
-div[data-testid="stTextAreaRootElement"] textarea::placeholder,
-.stTextArea textarea::placeholder {{
-    color: {PLACEHOLDER_COLOR} !important;
-    opacity: 1 !important;
-}}
-div[data-testid="stTextAreaRootElement"]:focus-within {{
-    border-color: {OUTPUT_ACCENT} !important;
-    box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.14) !important;
-}}
-div[data-testid="stTextArea"] [data-testid="InputInstructions"] {{
-    color: {TEXT_MUTED} !important;
-}}
-
-/* Pane Header */
-.pane-header {{
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 8px;
-    padding: 0 2px;
-}}
-.pane-title {{
-    font-size: 1.04rem;
-    font-weight: 700;
-    color: {TEXT_MAIN};
-}}
-.pane-meta {{
-    font-size: 0.86rem;
-    font-weight: 500;
-    color: {TEXT_MUTED};
-}}
-
-/* Single Sentence Editorial Output Card */
-.master-output-card {{
-    background: {OUTPUT_CARD_BG};
-    border: 1px solid {OUTPUT_BORDER};
-    border-radius: 14px;
-    padding: 1.35rem 1.5rem;
-    margin-bottom: 0.85rem;
-    box-shadow: {CARD_SHADOW};
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-}}
-.output-meta-bar {{
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    padding-bottom: 0.8rem;
-    border-bottom: 1px solid {OUTPUT_BORDER};
-}}
-.dialect-title-large {{
-    color: {TEXT_MAIN};
-    font-size: 1.18rem;
-    font-weight: 700;
-    display: inline-flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 8px;
-}}
-.dialect-region-tag {{
-    font-size: 0.92rem;
-    color: {TEXT_MUTED};
-    font-weight: 500;
-}}
-.confidence-chip {{
-    font-size: 0.86rem;
-    font-weight: 700;
-    padding: 3px 10px;
-    border-radius: 999px;
-    display: inline-flex;
-    align-items: center;
-}}
-
-.translation-body {{
-    padding: 0.1rem 0;
-}}
-.trans-sub-label {{
-    font-size: 0.82rem;
-    font-weight: 600;
-    color: {TEXT_MUTED};
-    letter-spacing: 0.03em;
-    margin-bottom: 4px;
-}}
-.trans-main-text {{
-    font-size: 1.72rem;
-    font-weight: 600;
-    color: {OUTPUT_HERO_TEXT};
-    line-height: 1.52;
-    margin: 2px 0 6px 0;
-}}
-.trans-en-text {{
-    font-size: 0.98rem;
-    color: {TEXT_MUTED};
-    font-weight: 400;
-    font-style: italic;
-    line-height: 1.45;
-}}
-.translation-note {{
-    font-size: 0.9rem;
-    color: {TEXT_MUTED};
-    margin-top: 6px;
-}}
-
-/* Top-3 Probability Mini Bars */
-.prob-breakdown {{
-    background: {COMP_BG};
-    border: 1px solid {COMP_BORDER};
-    border-radius: 10px;
-    padding: 10px 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}}
-.prob-title {{
-    font-size: 0.82rem;
-    font-weight: 600;
-    color: {TEXT_MUTED};
-    margin-bottom: 2px;
-}}
-.prob-row {{
-    display: grid;
-    grid-template-columns: 112px 1fr 52px;
-    align-items: center;
-    gap: 10px;
-    font-size: 0.88rem;
-    font-weight: 600;
-    color: {TEXT_MAIN};
-}}
-.prob-track {{
-    height: 5px;
-    background: {CARD_BORDER};
-    border-radius: 999px;
-    overflow: hidden;
-}}
-.prob-fill {{
-    height: 100%;
-    background: {OUTPUT_ACCENT};
-    border-radius: 999px;
-}}
-
-/* Unified Batch Output Shell (Clean Hairline Rows, Zero Heavy Stacked Boxes) */
-.batch-shell {{
-    background: {OUTPUT_CARD_BG};
-    border: 1px solid {OUTPUT_BORDER};
-    border-radius: 14px;
-    box-shadow: {CARD_SHADOW};
-    overflow: hidden;
-    margin-bottom: 0.85rem;
-}}
-.batch-shell-header {{
-    background: {SOFT_SURFACE};
-    border-bottom: 1px solid {OUTPUT_BORDER};
-    padding: 11px 16px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-}}
-.batch-shell-title {{
-    font-size: 0.94rem;
-    font-weight: 700;
-    color: {TEXT_MAIN};
-}}
-.batch-shell-sub {{
-    font-size: 0.86rem;
-    font-weight: 500;
-    color: {TEXT_MUTED};
-}}
-.batch-row {{
-    padding: 13px 16px;
-    border-bottom: 1px solid {OUTPUT_BORDER};
-}}
-.batch-row:last-child {{
-    border-bottom: none;
-}}
-.batch-row-top {{
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 6px;
-}}
-.batch-row-left {{
-    display: inline-flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 8px;
-}}
-.batch-num {{
-    font-size: 0.8rem;
-    font-weight: 700;
-    color: {TEXT_MUTED};
-    background: {SOFT_SURFACE};
-    border: 1px solid {SOFT_BORDER};
-    padding: 1px 7px;
-    border-radius: 6px;
-}}
-.batch-dialect {{
-    font-size: 1.02rem;
-    font-weight: 700;
-    color: {TEXT_MAIN};
-}}
-.batch-region {{
-    font-size: 0.86rem;
-    color: {TEXT_MUTED};
-}}
-.batch-src {{
-    font-size: 0.92rem;
-    color: {TEXT_MUTED};
-    line-height: 1.45;
-    margin-bottom: 4px;
-}}
-.batch-tgt {{
-    font-size: 1.1rem;
-    font-weight: 600;
-    color: {OUTPUT_HERO_TEXT};
-    line-height: 1.45;
-}}
-.batch-no-trans {{
-    font-size: 0.9rem;
-    color: {TEXT_MUTED};
-    font-style: italic;
-}}
-
-/* Empty State Card */
-.empty-state-card {{
-    background: {OUTPUT_CARD_BG};
-    border: 1px dashed {OUTPUT_BORDER};
-    border-radius: 14px;
-    padding: 4.5rem 2rem;
-    text-align: center;
-    color: {TEXT_MUTED};
-    min-height: 245px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-}}
-.empty-state-title {{
-    font-size: 1.15rem;
-    font-weight: 600;
-    color: {TEXT_MAIN};
-}}
-.empty-state-desc {{
-    font-size: 0.95rem;
-    margin-top: 6px;
-    color: {TEXT_MUTED};
-}}
-
-/* Footer */
-.footer-bar {{
-    text-align: center;
-    font-size: 0.92rem;
-    font-weight: 500;
-    color: {TEXT_FAINT};
-    padding: 1.6rem 0 1rem 0;
-    margin-top: 2rem;
-    border-top: 1px solid {CARD_BORDER};
-    font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif;
-}}
-
-#MainMenu, footer, header {{visibility: hidden; height: 0;}}
-.stDeployButton {{display: none !important;}}
-div[data-testid="stDecoration"] {{display: none !important;}}
-div[data-testid="stStatusWidget"] {{display: none !important;}}
-</style>
-""", unsafe_allow_html=True)
+# --- Editorial CSS: Light & Dark Modes Across Studio, Explorer, and Analytics ---
+st.markdown(get_app_css(t), unsafe_allow_html=True)
 
 # --- Load Model & Datasets ---
 @st.cache_resource
 def load_model():
-    model_path = os.path.join("models", "baseline_dialect_model.joblib")
+    model_path = os.path.join(APP_DIR, "models", "baseline_dialect_model.joblib")
     if os.path.exists(model_path):
         return joblib.load(model_path)
     return None
 
 
 def _load_table(parquet_name, csv_name):
-    parquet_path = os.path.join("data", parquet_name)
+    parquet_path = os.path.join(APP_DIR, "data", parquet_name)
     if os.path.exists(parquet_path):
         return pd.read_parquet(parquet_path)
-    csv_path = os.path.join("data", csv_name)
+    csv_path = os.path.join(APP_DIR, "data", csv_name)
     if os.path.exists(csv_path):
         return pd.read_csv(csv_path)
     return pd.DataFrame()
@@ -671,9 +106,42 @@ def load_classification_data():
     return _load_table("master_dialect_classification.parquet", "master_dialect_classification.csv")
 
 
+@st.cache_resource
+def load_rag_index(_df_par):
+    cache_path = os.path.join(APP_DIR, "models", "rag_index.joblib")
+    if os.path.exists(cache_path):
+        try:
+            return joblib.load(cache_path)
+        except Exception:
+            pass
+    return build_rag_retriever(_df_par, include_splits=("train", "validation"), max_features=40000, min_words=2)
+
+
+@st.cache_resource
+def load_exact_parallel_lookup(_df_par):
+    lookup = {}
+    if not _df_par.empty and "dialect_text" in _df_par.columns and "standard_bangla" in _df_par.columns:
+        en_col = (
+            _df_par["english"].fillna("").astype(str)
+            if "english" in _df_par.columns
+            else [""] * len(_df_par)
+        )
+        for _dt, _sb, _en in zip(
+            _df_par["dialect_text"].astype(str),
+            _df_par["standard_bangla"].astype(str),
+            en_col,
+        ):
+            _k = _dt.strip()
+            if _k and _sb.strip() and _k not in lookup:
+                lookup[_k] = (_sb.strip(), _en.strip())
+    return lookup
+
+
 model = load_model()
 df_parallel = load_parallel_data()
 df_cls = load_classification_data()
+rag_bundle = load_rag_index(df_parallel)
+EXACT_PARALLEL_LOOKUP = load_exact_parallel_lookup(df_parallel)
 
 # --- Authentic Ground-Truth Multi-Sample Dialect Catalog (All 13 Dialects, 4+ verified test sentences each) ---
 DIALECT_CATALOG = {
@@ -1063,12 +531,11 @@ def build_test_pools(_df_par, _df_cls):
 
     if not _df_par.empty and "split" in _df_par.columns:
         par_test = _df_par[_df_par["split"] == "test"]
-        for _, row in par_test.iterrows():
-            dt = str(row.get("dialect_text", "")).strip()
-            sb = str(row.get("standard_bangla", "")).strip()
-            en = str(row.get("english", "") or "").strip()
+        en_col = par_test["english"].fillna("").astype(str) if "english" in par_test.columns else [""] * len(par_test)
+        for dt_v, sb_v, en_v in zip(par_test["dialect_text"].astype(str), par_test["standard_bangla"].astype(str), en_col):
+            dt, sb = dt_v.strip(), sb_v.strip()
             if dt and sb:
-                par_lookup.setdefault(dt, (sb, en))
+                par_lookup.setdefault(dt, (sb, en_v.strip()))
 
     for key, entry in DIALECT_CATALOG.items():
         code = entry["code"]
@@ -1107,33 +574,9 @@ def build_test_pools(_df_par, _df_cls):
 
 TEST_POOLS = build_test_pools(df_parallel, df_cls)
 
-# Regional Normalizer Lexicon (For custom inputs)
-DIALECT_LEXICON = {
-    'মুই': 'আমি', 'হামি': 'আমি', 'অ্যাঁই': 'আমি', 'আই': 'আমি', 'মই': 'আমি',
-    'হামার': 'আমার', 'অ্যাঁর': 'আমার', 'মোর': 'আমার', 'তোঁর': 'তোমার', 'তোর': 'তোমার',
-    'আরে': 'আমাকে', 'আমারে': 'আমাকে', 'আঁরারে': 'আমাদের', 'হামাক': 'আমাকে',
-    'খামু': 'খাব', 'হাইয়্যুম': 'খাব', 'হাইতাম': 'খেতাম', 'খাইতারুম': 'খেতে পারব',
-    'যাইমু': 'যাব', 'যাইতারুম': 'যেতে পারব', 'যাইতাম': 'যেতাম', 'আইমু': 'আসব',
-    'করমু': 'করব', 'গরিল': 'করল', 'হইব': 'হবে', 'ওইব': 'হবে', 'অহন': 'এখন',
-    'অন': 'এখন', 'এলা': 'এখন', 'আইজ': 'আজ', 'আইজকা': 'আজকে', 'কাইল': 'কাল', 'কাইলকা': 'কালকে',
-    'হানি': 'পানি', 'গেলাস': 'গ্লাস', 'টিয়া': 'টাকা', 'ভালা': 'ভালো', 'গম': 'ভালো',
-    'মনডা': 'মনটা', 'লাই': 'নেই', 'নাহি': 'নাকি', 'দেহি': 'দেখি', 'চাইন': 'তো'
-}
-
-
 def normalize_custom_text(text):
-    words = text.split()
-    normalized = []
-    has_changes = False
-    for w in words:
-        clean_w = w.strip('.,?!।')
-        punct = w[len(clean_w):] if len(w) > len(clean_w) else ''
-        if clean_w in DIALECT_LEXICON:
-            normalized.append(DIALECT_LEXICON[clean_w] + punct)
-            has_changes = True
-        else:
-            normalized.append(w)
-    return " ".join(normalized) if has_changes else None
+    normalized, _ = normalize_with_lexicon(text)
+    return normalized
 
 
 def pick_sample_for_dialect(dialect_key, exclude_text="", translated_only=False):
@@ -1154,12 +597,24 @@ def pick_sample_for_dialect(dialect_key, exclude_text="", translated_only=False)
     return random.choice(candidates)
 
 
-def analyze_sentence(query, probs=None):
-    """Predict dialect, top-3 probabilities, and Standard Bangla + English translation."""
+def explain_dialect_cues(query: str, class_idx: int, top_k: int = 4) -> list[tuple[str, float]]:
+    """Return top positive word-level cue weights driving the predicted dialect."""
+    return extract_model_cues(model, query, class_idx, top_k=top_k)
+
+
+def _rag_mode_key() -> str:
+    choice = st.session_state.get("rag_mode_choice", "Unrouted (প্রমিত অনুবাদে সেরা)")
+    return "routed" if str(choice).startswith("Routed") else "unrouted"
+
+
+def analyze_sentence(query, probs=None, rag_mode="unrouted"):
+    """Predict dialect, top-3 probabilities, cues, translation, and Dual-Mode Vanilla RAG exemplars."""
     query = query.strip()
     if probs is None:
-        probs = model.predict_proba([query])[0]
-    classes = model.classes_
+        classes, prob_mat = predict_texts_with_probs(model, [query])
+        probs = prob_mat[0]
+    else:
+        classes = np.asarray(model.classes_)
     ranked_idx = np.argsort(probs)[::-1]
     best_idx = int(ranked_idx[0])
     top_class = str(classes[best_idx])
@@ -1173,36 +628,44 @@ def analyze_sentence(query, probs=None):
         }
         for i in ranked_idx[:3]
     ]
+    cues = explain_dialect_cues(query, best_idx, top_k=4)
 
     standard_translation = None
     english_translation = None
     translation_source = "none"
+    rag_similarity = None
+    rag_exemplars = []
 
     if query in CATALOG_TRANSLATION_LOOKUP:
         standard_translation, english_translation = CATALOG_TRANSLATION_LOOKUP[query]
         translation_source = "catalog"
-
-    if standard_translation is None and not df_parallel.empty:
-        exact = df_parallel[df_parallel['dialect_text'] == query]
-        if not exact.empty:
-            standard_translation = str(exact.iloc[0]['standard_bangla'])
-            english_translation = str(exact.iloc[0].get('english', '') or '')
-            translation_source = "parallel_exact"
-        elif len(query) >= 10:
-            fuzzy = df_parallel[df_parallel['dialect_text'].str.contains(query[:10], regex=False, na=False)]
-            if not fuzzy.empty:
-                standard_translation = str(fuzzy.iloc[0]['standard_bangla'])
-                english_translation = str(fuzzy.iloc[0].get('english', '') or '')
-                translation_source = "parallel_fuzzy"
+    elif query in EXACT_PARALLEL_LOOKUP:
+        standard_translation, english_translation = EXACT_PARALLEL_LOOKUP[query]
+        translation_source = "parallel_exact"
 
     if standard_translation is None:
-        normalized_candidate = normalize_custom_text(query)
-        if normalized_candidate:
-            standard_translation = normalized_candidate
-            translation_source = "lexicon"
-        elif top_class == "Standard_Bangla":
-            standard_translation = query
-            translation_source = "standard_identity"
+        rag_exemplars = retrieve_rag_exemplars(
+            rag_bundle,
+            query,
+            predicted_dialect=top_class,
+            mode=rag_mode,
+            top_k=3,
+            min_similarity=0.24,
+        )
+        if rag_exemplars and rag_exemplars[0]["similarity"] >= 0.72:
+            top_ex = rag_exemplars[0]
+            standard_translation = top_ex["standard_bangla"]
+            english_translation = top_ex["english"] or None
+            rag_similarity = top_ex["similarity"] * 100.0
+            translation_source = "rag_direct"
+        else:
+            normalized_candidate, _ = normalize_with_lexicon(query)
+            if normalized_candidate:
+                standard_translation = normalized_candidate
+                translation_source = "lexicon"
+            elif top_class == "Standard_Bangla":
+                standard_translation = query
+                translation_source = "standard_identity"
 
     return {
         "query": query,
@@ -1210,32 +673,25 @@ def analyze_sentence(query, probs=None):
         "info": info,
         "confidence": confidence,
         "top_predictions": top_predictions,
+        "cues": cues,
         "standard_translation": standard_translation,
         "english_translation": english_translation,
         "translation_source": translation_source,
+        "rag_similarity": rag_similarity,
+        "rag_exemplars": rag_exemplars[:2],
+        "rag_mode": rag_mode,
     }
 
 
-_BN_DIGITS = str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯")
-
-
-def to_bn(value):
-    """Format ASCII digits as Bengali numerals for consistent UI typography."""
-    return str(value).translate(_BN_DIGITS)
-
-
 def confidence_badge_html(conf_pct):
-    """Return subtle color-coded confidence pill based on score tier."""
+    """Return subtle color-coded Two-Tone Split Badge based on score tier."""
     if conf_pct >= 70.0:
-        bg, bd, tx = CONF_HIGH_BG, CONF_HIGH_BD, CONF_HIGH_TX
+        tier = "emerald"
     elif conf_pct >= 45.0:
-        bg, bd, tx = CONF_MID_BG, CONF_MID_BD, CONF_MID_TX
+        tier = "amber"
     else:
-        bg, bd, tx = CONF_LOW_BG, CONF_LOW_BD, CONF_LOW_TX
-    return (
-        f'<span class="confidence-chip" style="background:{bg}; border:1px solid {bd}; color:{tx};">'
-        f'{to_bn(f"{conf_pct:.1f}")}% নিশ্চয়তা</span>'
-    )
+        tier = "blue"
+    return split_badge_html("নিশ্চয়তা", f"{to_bn(f'{conf_pct:.1f}')}%", tone=tier, compact=True)
 
 
 def _trigger_clipboard_copy(payload_text, toast_message):
@@ -1245,45 +701,167 @@ def _trigger_clipboard_copy(payload_text, toast_message):
     components.html(f"<script>navigator.clipboard.writeText({safe_js_literal});</script>", height=0, width=0)
 
 
+def _edge_tts_fetch_sync(text: str, voice_name: str, rate: str = "-3%", pitch: str = "-1Hz") -> bytes | None:
+    """Fetch studio-quality neural speech MP3 via edge-tts safely across event loops."""
+    import asyncio
+    from concurrent.futures import ThreadPoolExecutor
+
+    import edge_tts
+
+    async def _run() -> bytes:
+        comm = edge_tts.Communicate(text=text, voice=voice_name, rate=rate, pitch=pitch)
+        buf = bytearray()
+        async for chunk in comm.stream():
+            if chunk["type"] == "audio":
+                buf.extend(chunk["data"])
+        return bytes(buf)
+
+    try:
+        asyncio.get_running_loop()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            data = pool.submit(asyncio.run, _run()).result(timeout=20)
+    except RuntimeError:
+        data = asyncio.run(_run())
+    return data if data and len(data) > 200 else None
+
+
+@st.cache_data(show_spinner=False, max_entries=128)
+def _synthesize_tts_mp3(text: str, lang_short: str) -> tuple[bytes | None, str]:
+    """Generate realistic neural male Bangla/English MP3 audio via edge-tts (gTTS fallback)."""
+    clean = str(text or "").strip()
+    if not clean:
+        return None, ""
+    voice_name = "bn-BD-PradeepNeural" if lang_short == "bn" else "en-US-AndrewNeural"
+    voice_label = "Pradeep · bn-BD (Male)" if lang_short == "bn" else "Andrew · en-US (Male)"
+    try:
+        data = _edge_tts_fetch_sync(clean, voice_name=voice_name, rate="-3%", pitch="-1Hz")
+        if data:
+            return data, voice_label
+    except Exception:
+        pass
+    try:
+        from gtts import gTTS
+
+        buf = io.BytesIO()
+        gTTS(text=clean, lang=lang_short, slow=False).write_to_fp(buf)
+        data = buf.getvalue()
+        if len(data) > 200:
+            return data, f"gTTS · {lang_short.upper()} (ফলব্যাক)"
+    except Exception:
+        pass
+    return None, ""
+
+
+def _trigger_tts_speech(payload_text: str, lang_code: str, source_key: str, label: str) -> None:
+    """Synthesize realistic neural male MP3 speech and trigger native st.audio playback."""
+    lang_short = "bn" if str(lang_code).lower().startswith("bn") else "en"
+    with st.spinner("ন্যাচারাল পুরুষ কণ্ঠ তৈরি হচ্ছে..."):
+        mp3_bytes, engine_label = _synthesize_tts_mp3(payload_text, lang_short)
+    if mp3_bytes:
+        st.session_state["_tts_audio"] = {
+            "bytes": mp3_bytes,
+            "source_key": source_key,
+            "label": label,
+            "engine": engine_label,
+            "lang": lang_short,
+            "seq": int(st.session_state.get("_tts_play_seq", 0)) + 1,
+        }
+        st.session_state["_tts_play_seq"] = st.session_state["_tts_audio"]["seq"]
+    else:
+        st.session_state.pop("_tts_audio", None)
+        st.warning("ভয়েস অডিও তৈরি করা যায়নি। ইন্টারনেট সংযোগ ও `edge-tts` প্যাকেজ যাচাই করুন।")
+
+
+def _extract_lines_from_upload(uploaded_file, max_lines: int = 50) -> list[str]:
+    """Read non-empty sentences from an uploaded .txt or .csv file."""
+    raw = uploaded_file.getvalue()
+    name = uploaded_file.name.lower()
+    if name.endswith(".csv"):
+        for enc in ("utf-8-sig", "utf-8", "cp1252"):
+            try:
+                df_up = pd.read_csv(io.BytesIO(raw), encoding=enc)
+                break
+            except Exception:
+                df_up = pd.DataFrame()
+        if df_up.empty:
+            return []
+        col = next(
+            (c for c in ("dialect_text", "text", "input", "sentence") if c in df_up.columns),
+            df_up.columns[0],
+        )
+        lines = [str(v).strip() for v in df_up[col].dropna().tolist() if str(v).strip()]
+    else:
+        text = None
+        for enc in ("utf-8-sig", "utf-8", "cp1252"):
+            try:
+                text = raw.decode(enc)
+                break
+            except Exception:
+                continue
+        if not text:
+            return []
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    return lines[:max_lines]
+
+
 # --- State Management & Callbacks ---
 TOP_5_KEYS = ["চাটগাঁইয়া", "নোয়াখাইল্লা", "সিলেটি", "বরিশাইল্লা", "চাকমা"]
-MORE_DROPDOWN_PLACEHOLDER = "অন্যান্য ৮টি জেলা (রংপুরী, রাজশাহী...)"
+MORE_DROPDOWN_PLACEHOLDER = "🗺️ আরও ৮টি জেলা..."
 
-if "selected_dialect_key" not in st.session_state:
-    st.session_state["selected_dialect_key"] = "চাটগাঁইয়া"
-if "user_text" not in st.session_state:
-    st.session_state["user_text"] = DIALECT_CATALOG["চাটগাঁইয়া"]["samples"][0]["dialect_text"]
-if "only_translated_samples" not in st.session_state:
-    st.session_state["only_translated_samples"] = False
+NAV_STUDIO = "✨ অনুবাদ স্টুডিও"
+NAV_EXPLORER = "📂 ডেটাসেট"
+NAV_ANALYTICS = "📊 মডেল ও ফলাফল"
+
+if "_studio_dialect_key" not in st.session_state:
+    st.session_state["_studio_dialect_key"] = "চাটগাঁইয়া"
+if "_studio_user_text" not in st.session_state:
+    st.session_state["_studio_user_text"] = DIALECT_CATALOG["চাটগাঁইয়া"]["samples"][0]["dialect_text"]
+if "_studio_only_translated" not in st.session_state:
+    st.session_state["_studio_only_translated"] = True
+
+
+def _sync_studio_backup():
+    if "selected_dialect_key" in st.session_state:
+        st.session_state["_studio_dialect_key"] = st.session_state["selected_dialect_key"]
+    if "user_text" in st.session_state:
+        st.session_state["_studio_user_text"] = st.session_state["user_text"]
+    if "only_translated_samples" in st.session_state:
+        st.session_state["_studio_only_translated"] = st.session_state["only_translated_samples"]
 
 
 def set_sample_text(text, dialect_key=None):
     st.session_state["user_text"] = text
+    st.session_state["_studio_user_text"] = text
     if dialect_key:
         st.session_state["selected_dialect_key"] = dialect_key
+        st.session_state["_studio_dialect_key"] = dialect_key
 
 
 def on_dialect_chip_click(dialect_key):
     current = st.session_state.get("user_text", "")
-    st.session_state["selected_dialect_key"] = dialect_key
-    st.session_state["more_dropdown_choice"] = MORE_DROPDOWN_PLACEHOLDER
-    st.session_state["user_text"] = pick_sample_for_dialect(
+    picked = pick_sample_for_dialect(
         dialect_key,
         exclude_text=current,
         translated_only=st.session_state.get("only_translated_samples", False),
     )
+    st.session_state["selected_dialect_key"] = dialect_key
+    st.session_state["more_dropdown_choice"] = MORE_DROPDOWN_PLACEHOLDER
+    st.session_state["user_text"] = picked
+    _sync_studio_backup()
 
 
 def on_dropdown_select():
     selected = st.session_state.get("more_dropdown_choice")
     if selected and selected in DIALECT_CATALOG:
         current = st.session_state.get("user_text", "")
-        st.session_state["selected_dialect_key"] = selected
-        st.session_state["user_text"] = pick_sample_for_dialect(
+        picked = pick_sample_for_dialect(
             selected,
             exclude_text=current,
             translated_only=st.session_state.get("only_translated_samples", False),
         )
+        st.session_state["selected_dialect_key"] = selected
+        st.session_state["user_text"] = picked
+        _sync_studio_backup()
 
 
 def on_same_dialect_next():
@@ -1294,6 +872,7 @@ def on_same_dialect_next():
         exclude_text=current,
         translated_only=st.session_state.get("only_translated_samples", False),
     )
+    _sync_studio_backup()
 
 
 def on_random_shuffle():
@@ -1308,6 +887,7 @@ def on_random_shuffle():
         exclude_text=current,
         translated_only=st.session_state.get("only_translated_samples", False),
     )
+    _sync_studio_backup()
 
 
 def on_load_multi_batch(same_dialect=False, count=5):
@@ -1335,6 +915,510 @@ def on_load_multi_batch(same_dialect=False, count=5):
                 picked.append(txt)
     if picked:
         st.session_state["user_text"] = "\n".join(picked)
+        _sync_studio_backup()
+
+
+@st.dialog("📥 ব্যাচ CSV ডাউনলোড নিশ্চিতকরণ")
+def _open_batch_csv_dialog(batch_df: pd.DataFrame, sentence_count: int, dialect_summary: str) -> None:
+    """Confirm before downloading batch translation results CSV."""
+    csv_bytes = batch_df.to_csv(index=False).encode("utf-8-sig")
+    size_kb = max(1.0, len(csv_bytes) / 1024.0)
+    size_str = f"{size_kb / 1024.0:.2f} MB" if size_kb >= 1024.0 else f"{size_kb:.0f} KB"
+
+    st.markdown(
+        f'<div class="dlg-summary-card">'
+        f'<div class="dlg-top-strip"></div>'
+        f'<div class="dlg-body">'
+        f'<div class="dlg-question">আপনি কি ব্যাচ অনুবাদের CSV ফাইলটি ডাউনলোড করতে চান?</div>'
+        f'<div class="dlg-pills">'
+        f'<span class="dlg-pill dlg-pill-blue">⚡ {to_bn(sentence_count)}টি বাক্য</span>'
+        f'<span class="dlg-pill dlg-pill-green">🗣️ {html.escape(dialect_summary)}</span>'
+        f'<span class="dlg-pill dlg-pill-amber">💾 ~{to_bn(size_str)}</span>'
+        f'</div>'
+        f'<div class="dlg-filename">📄 ফাইল: <code>bangladialect_batch_results.csv</code></div>'
+        f'</div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+    d1, d2 = st.columns([1.45, 1.0], gap="small")
+    with d1:
+        st.download_button(
+            "⬇️ হ্যাঁ, ডাউনলোড করুন",
+            data=csv_bytes,
+            file_name="bangladialect_batch_results.csv",
+            mime="text/csv",
+            key="dlg_batch_confirm_dl",
+            type="primary",
+            width="stretch",
+        )
+    with d2:
+        if st.button("✕ বাতিল করুন", key="dlg_batch_cancel_dl", width="stretch"):
+            st.rerun()
+
+
+def _render_input_pane(line_count: int, word_count: int, compact: bool = False) -> str:
+    """Render the dialect input pane cleanly for side-by-side single mode or full-width batch mode."""
+    title_label = "আঞ্চলিক ভাষা (ব্যাচ ইনপুট)" if compact else "আঞ্চলিক ভাষা"
+    st.markdown(
+        f'<div class="pane-header">'
+        f'<span class="pane-title">{title_label}</span>'
+        f'{split_badge_html(f"{to_bn(line_count)} বাক্য", f"{to_bn(word_count)} শব্দ", tone="blue", compact=True)}'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+    current_input = st.text_area(
+        label="Input Area",
+        label_visibility="collapsed",
+        key="user_text",
+        on_change=_sync_studio_backup,
+        height=158 if compact else 295,
+        placeholder="আঞ্চলিক বাক্য লিখুন (প্রতি লাইনে ১টি)...",
+    )
+    act1, act2 = st.columns([3.4 if compact else 3.0, 1.0], gap="small")
+    go_label = "✨ সব বাক্য শনাক্ত ও রূপান্তর করুন" if compact else "✨ শনাক্ত ও রূপান্তর করুন"
+    with act1:
+        st.button(go_label, key="btn_translate_go", type="primary", width="stretch")
+    with act2:
+        st.button("✕ মুছুন", key="btn_clear", on_click=set_sample_text, args=("",), width="stretch")
+    return current_input
+
+
+def _build_rag_ref_html(rag_exemplars: list[dict], rag_mode: str, compact: bool = False) -> str:
+    """Render honest Vanilla RAG nearest-exemplar reference block."""
+    if not rag_exemplars:
+        return ""
+    mode_lbl = "Routed" if rag_mode == "routed" else "Unrouted"
+    items_to_show = rag_exemplars[:1] if compact else rag_exemplars[:2]
+    rows = []
+    for ex in items_to_show:
+        sim_bn = to_bn(f"{ex['similarity'] * 100:.0f}")
+        ex_name = DIALECT_INFO.get(ex["dialect"], {}).get("name", ex["dialect"])
+        rows.append(
+            f'<div class="rag-ref-item">'
+            f'<span class="rag-ref-src">“{html.escape(ex["dialect_text"])}”</span> '
+            f'<span class="rag-ref-tgt">→ {html.escape(ex["standard_bangla"])}</span> '
+            f'<span class="cue-score">{html.escape(ex_name)} · {sim_bn}%</span>'
+            f'</div>'
+        )
+    return (
+        f'<div class="rag-ref-box">'
+        f'<div class="rag-ref-head">'
+        f'<span class="rag-ref-title">🔍 RAG নিকটতম উদাহরণ</span>'
+        f'{split_badge_html("মোড", mode_lbl, tone="indigo", compact=True)}'
+        f'</div>'
+        f'{"".join(rows)}'
+        f'</div>'
+    )
+
+
+def _render_single_output(res: dict) -> None:
+    """Render single-sentence identification, translation, RAG exemplars, cues, and TTS."""
+    info = res["info"]
+    confidence = res["confidence"]
+    std_text = res["standard_translation"]
+    en_text = res["english_translation"]
+    src_kind = res["translation_source"]
+    rag_sim = res.get("rag_similarity")
+
+    if std_text:
+        trans_escaped = html.escape(std_text)
+        if src_kind == "lexicon":
+            note_html = '<div class="translation-note">শব্দভিত্তিক নর্মালাইজেশন (অফলাইন Lexicon ফলব্যাক)</div>'
+        elif src_kind == "rag_direct" and rag_sim is not None:
+            note_html = f'<div class="translation-note">প্যারালাল কর্পাস থেকে উচ্চ-সাদৃশ্য RAG ম্যাচ ({to_bn(f"{rag_sim:.0f}")}%)</div>'
+        else:
+            note_html = ""
+    else:
+        trans_escaped = html.escape(res["query"])
+        note_html = '<div class="translation-note">উপভাষা সফলভাবে শনাক্ত হয়েছে — নিচে RAG নিকটতম উদাহরণ দেখুন।</div>'
+
+    en_row = f'<div class="trans-en-text">{html.escape(str(en_text))}</div>' if en_text else ""
+
+    src_label_map = {
+        "catalog": "যাচাইকৃত নমুনা",
+        "parallel_exact": "প্যারালাল কর্পাস",
+        "rag_direct": f"RAG মিল ({to_bn(f'{rag_sim:.0f}')}%)" if rag_sim is not None else "RAG মিল",
+        "lexicon": "শব্দভিত্তিক রূপান্তর",
+        "standard_identity": "প্রমিত বাংলা",
+        "none": "শনাক্তকরণ মোড",
+    }
+    src_badge = split_badge_html("উৎস", src_label_map.get(src_kind, "বিশ্লেষণ"), tone="indigo", compact=True)
+
+    rag_block = ""
+    if src_kind not in ("catalog", "parallel_exact", "standard_identity") and res.get("rag_exemplars"):
+        rag_block = _build_rag_ref_html(res["rag_exemplars"], res.get("rag_mode", "unrouted"), compact=False)
+
+    cues = res.get("cues", [])
+    if cues:
+        cue_chips = "".join(
+            f'<span class="cue-chip cue-chip-{idx % 4}">{html.escape(w)} '
+            f'<span class="cue-score">+{to_bn(f"{s:.1f}")}</span></span>'
+            for idx, (w, s) in enumerate(cues)
+        )
+        cue_block = f'<div class="cue-wrap"><span class="cue-label">🔍 সূচক শব্দ:</span>{cue_chips}</div>'
+    else:
+        cue_block = ""
+
+    top3_rows = "".join(
+        f'<div class="prob-row {"prob-row-top" if idx == 0 else ""}">'
+        f'<span>{html.escape(tp["name"])}</span>'
+        f'<div class="prob-track"><div class="prob-fill" style="width:{max(2.0, min(100.0, tp["confidence"])):.1f}%;"></div></div>'
+        f'<span class="prob-pct">{to_bn(format(tp["confidence"], ".1f"))}%</span>'
+        f'</div>'
+        for idx, tp in enumerate(res["top_predictions"])
+    )
+
+    card_html = (
+        f'<div class="master-output-card">'
+        f'<div class="output-top-strip"></div>'
+        f'<div class="output-meta-bar">'
+        f'<div class="dialect-title-large"><span class="dialect-pin">📍</span><span>{html.escape(info["name"])}</span>{split_badge_html("অঞ্চল", info["region"], tone="blue", compact=True)}</div>'
+        f'{confidence_badge_html(confidence)}'
+        f'</div>'
+        f'<div class="master-card-body">'
+        f'<div class="translation-body">'
+        f'<div class="trans-header-row"><span class="trans-sub-label">✨ প্রমিত বাংলা</span>{src_badge}</div>'
+        f'<div class="trans-main-text">{trans_escaped}</div>'
+        f'{en_row}'
+        f'{note_html}'
+        f'</div>'
+        f'{rag_block}'
+        f'{cue_block}'
+        f'<div class="prob-breakdown">'
+        f'<div class="prob-title">📊 সম্ভাব্য উপভাষার অনুপাত</div>'
+        f'{top3_rows}'
+        f'</div>'
+        f'</div>'
+        f'</div>'
+    )
+    st.markdown(card_html, unsafe_allow_html=True)
+
+    copy_payload = std_text or res["query"]
+    tts_source_key = f"{res['query']}||{copy_payload}||{en_text or ''}"
+    if en_text:
+        a1, a2, a3 = st.columns([1.3, 1.0, 1.0], gap="small")
+    else:
+        a1, a2 = st.columns([1.5, 1.0], gap="small")
+        a3 = None
+    just_triggered_tts = False
+    with a1:
+        if st.button("📋 অনুবাদ কপি", key="copy_btn", width="stretch"):
+            _trigger_clipboard_copy(copy_payload, "প্রমিত অনুবাদ ক্লিপবোর্ডে কপি করা হয়েছে")
+    with a2:
+        if st.button("🔊 বাংলা", key="tts_btn_bn", width="stretch"):
+            _trigger_tts_speech(copy_payload, "bn-BD", tts_source_key, "বাংলা ভয়েস")
+            just_triggered_tts = True
+    if a3 is not None:
+        with a3:
+            if st.button("🔊 English", key="tts_btn_en", width="stretch"):
+                _trigger_tts_speech(str(en_text), "en-US", tts_source_key, "English Voice")
+                just_triggered_tts = True
+
+    tts_state = st.session_state.get("_tts_audio")
+    if tts_state and tts_state.get("source_key") == tts_source_key and tts_state.get("bytes"):
+        st.audio(tts_state["bytes"], format="audio/mp3", autoplay=just_triggered_tts)
+
+
+def _render_batch_output(results: list[dict], live_acc_bn: str) -> None:
+    """Render multi-sentence batch analysis in a full-width 2-column comparison grid."""
+    st.markdown(
+        f'<div class="pane-header">'
+        f'<span class="pane-title">শনাক্তকরণ ও অনুবাদ (ব্যাচ ফলাফল)</span>'
+        f'{split_badge_html("⚡ লাইভ", f"{live_acc_bn}%", tone="emerald", compact=True)}'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+    unique_dialects = list(dict.fromkeys(r["info"]["name"] for r in results))
+    dialect_tags_html = "".join(
+        f'<span class="batch-dialect-tag batch-tag-{i % 5}">{html.escape(d)}</span>'
+        for i, d in enumerate(unique_dialects)
+    )
+    avg_conf = sum(r["confidence"] for r in results) / len(results)
+
+    rows_html = []
+    all_outputs = []
+    for idx, res in enumerate(results, start=1):
+        info = res["info"]
+        q_esc = html.escape(res["query"])
+        std_text = res["standard_translation"]
+        en_text = res["english_translation"]
+        en_line = f'<div class="batch-en">{html.escape(str(en_text))}</div>' if en_text else ""
+
+        if std_text:
+            src_kind = res["translation_source"]
+            if src_kind == "lexicon":
+                tgt_lbl = "✨ প্রমিত বাংলা (শব্দভিত্তিক)"
+            elif src_kind == "rag_direct" and res.get("rag_similarity") is not None:
+                rag_sim_bn = to_bn(f"{res['rag_similarity']:.0f}")
+                tgt_lbl = f"🔍 RAG প্রমিত বাংলা ({rag_sim_bn}%)"
+            else:
+                tgt_lbl = "✨ প্রমিত বাংলা"
+            tgt_block = (
+                f'<div class="batch-tgt-box">'
+                f'<div class="batch-tgt-label">{tgt_lbl}</div>'
+                f'<div class="batch-tgt">{html.escape(std_text)}</div>'
+                f'{en_line}'
+                f'</div>'
+            )
+            all_outputs.append(std_text)
+        elif res.get("rag_exemplars"):
+            tgt_block = _build_rag_ref_html(res["rag_exemplars"], res.get("rag_mode", "unrouted"), compact=True)
+            all_outputs.append(res["query"])
+        else:
+            tgt_block = '<div class="batch-detected-clean">✓ উপভাষা শনাক্ত সম্পন্ন</div>'
+            all_outputs.append(res["query"])
+
+        cidx = (idx - 1) % 5
+        rows_html.append(
+            f'<div class="batch-row batch-row-{cidx}">'
+            f'<div>'
+            f'<div class="batch-row-top">'
+            f'<div class="batch-row-left">'
+            f'<span class="batch-num batch-num-{cidx}">{to_bn(f"{idx:02d}")}</span>'
+            f'<span class="batch-dialect">{html.escape(info["name"])}</span>'
+            f'<span class="batch-region">{html.escape(info["region"])}</span>'
+            f'</div>'
+            f'{confidence_badge_html(res["confidence"])}'
+            f'</div>'
+            f'<div class="batch-src">“{q_esc}”</div>'
+            f'</div>'
+            f'{tgt_block}'
+            f'</div>'
+        )
+
+    avg_conf_bn = to_bn(f"{avg_conf:.1f}")
+    shell_html = (
+        f'<div class="batch-shell">'
+        f'<div class="output-top-strip"></div>'
+        f'<div class="batch-shell-header">'
+        f'<div class="batch-header-top">'
+        f'<span class="batch-shell-title">⚡ {to_bn(len(results))}টি বাক্য বিশ্লেষিত</span>'
+        f'{split_badge_html("গড় নিশ্চয়তা", f"{avg_conf_bn}%", tone="indigo")}'
+        f'</div>'
+        f'<div class="batch-shell-sub">{dialect_tags_html}</div>'
+        f'</div>'
+        f'<div class="batch-rows-wrap">{"".join(rows_html)}</div>'
+        f'</div>'
+    )
+    st.markdown(shell_html, unsafe_allow_html=True)
+
+    batch_df = pd.DataFrame([
+        {
+            "source_text": r["query"],
+            "detected_dialect": r["info"]["name"],
+            "dialect_code": r["top_class"],
+            "confidence_pct": round(r["confidence"], 2),
+            "standard_bangla": r["standard_translation"] or "",
+            "english": r["english_translation"] or "",
+            "source": r["translation_source"],
+        }
+        for r in results
+    ])
+    b_act1, b_act2 = st.columns([1.2, 1.0], gap="small")
+    with b_act1:
+        if st.button("📋 সব অনুবাদ কপি", key="copy_batch_btn", width="stretch"):
+            _trigger_clipboard_copy("\n".join(all_outputs), "সবগুলো অনুবাদ ক্লিপবোর্ডে কপি করা হয়েছে")
+    with b_act2:
+        if st.button("⬇️ CSV ডাউনলোড", key="btn_batch_csv_dlg", width="stretch"):
+            _open_batch_csv_dialog(batch_df, len(results), " · ".join(unique_dialects))
+
+
+def _render_analysis_pane(current_input: str, live_acc_bn: str, include_single_header: bool = True) -> None:
+    """Run batch inference on input lines and render single, batch-grid, or empty output."""
+    lines_to_analyze = [ln.strip() for ln in current_input.splitlines() if ln.strip()]
+    if not lines_to_analyze or model is None:
+        if include_single_header:
+            st.markdown(
+                f'<div class="pane-header">'
+                f'<span class="pane-title">শনাক্তকরণ ও অনুবাদ</span>'
+                f'{split_badge_html("⚡ লাইভ", f"{live_acc_bn}%", tone="emerald", compact=True)}'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+        st.markdown(
+            '<div class="empty-state-card">'
+            '<div class="empty-state-title">ইনপুট অপেক্ষমাণ</div>'
+            '<div class="empty-state-desc">বামে বাক্য লিখুন বা ওপরে উপভাষা বেছে নিন।</div>'
+            '</div>',
+            unsafe_allow_html=True,
+        )
+        return
+
+    rag_mode = _rag_mode_key()
+    _, probs_batch = predict_texts_with_probs(model, lines_to_analyze)
+    results = [analyze_sentence(q, probs=pr, rag_mode=rag_mode) for q, pr in zip(lines_to_analyze, probs_batch)]
+    if len(results) == 1:
+        if include_single_header:
+            st.markdown(
+                f'<div class="pane-header">'
+                f'<span class="pane-title">শনাক্তকরণ ও অনুবাদ</span>'
+                f'{split_badge_html("⚡ লাইভ", f"{live_acc_bn}%", tone="emerald", compact=True)}'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+        _render_single_output(results[0])
+    else:
+        _render_batch_output(results, live_acc_bn)
+
+
+def render_studio_view():
+    """Render the interactive Dual-Pane Translator (single) & Full-Width Grid (batch) Studio."""
+    if "selected_dialect_key" not in st.session_state:
+        st.session_state["selected_dialect_key"] = st.session_state["_studio_dialect_key"]
+    if "user_text" not in st.session_state:
+        st.session_state["user_text"] = st.session_state["_studio_user_text"]
+    if "only_translated_samples" not in st.session_state:
+        st.session_state["only_translated_samples"] = st.session_state["_studio_only_translated"]
+
+    active_dialect = st.session_state.get("selected_dialect_key", "চাটগাঁইয়া")
+    active_pool_count = len(TEST_POOLS.get(active_dialect, []))
+
+    with st.container(key="ed_soft_studio_controls"):
+        st.markdown(
+            f'<div class="section-meta-bar">'
+            f'<span class="section-meta-label">উপভাষা</span>'
+            f'{split_badge_html(active_dialect, f"{to_bn(active_pool_count)}+", tone="emerald")}'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+
+        # Row 1: Top 5 Dialect Chips
+        top_cols = st.columns(len(TOP_5_KEYS))
+        for idx, key in enumerate(TOP_5_KEYS):
+            with top_cols[idx]:
+                is_active = active_dialect == key
+                btn_type = "primary" if is_active else "secondary"
+                st.button(
+                    key,
+                    key=f"chip_btn_{idx}",
+                    on_click=on_dialect_chip_click,
+                    args=(key,),
+                    type=btn_type,
+                    width="stretch",
+                )
+
+        # Row 2: Unified Clean Toolbar
+        more_options = [MORE_DROPDOWN_PLACEHOLDER] + [
+            k for k in DIALECT_CATALOG.keys() if k not in TOP_5_KEYS
+        ]
+        if "more_dropdown_choice" not in st.session_state:
+            st.session_state["more_dropdown_choice"] = (
+                active_dialect if active_dialect not in TOP_5_KEYS else MORE_DROPDOWN_PLACEHOLDER
+            )
+
+        col_drop, col_same, col_rand, col_pop = st.columns([2.4, 1.15, 1.15, 1.3], gap="small", vertical_alignment="center")
+        with col_drop:
+            st.selectbox(
+                "More Dialects Dropdown",
+                options=more_options,
+                key="more_dropdown_choice",
+                on_change=on_dropdown_select,
+                label_visibility="collapsed",
+            )
+
+        with col_same:
+            st.button(
+                "✨ নতুন বাক্য",
+                key="btn_same_next",
+                help=f"নির্বাচিত উপভাষা ({active_dialect})-এর আরেকটি Test বাক্য আনুন",
+                on_click=on_same_dialect_next,
+                width="stretch",
+            )
+
+        with col_rand:
+            st.button(
+                "🔀 যেকোনো জেলা",
+                key="btn_shuffle",
+                help="১৩টি জেলার যেকোনো একটি থেকে নতুন Test বাক্য আনুন",
+                on_click=on_random_shuffle,
+                width="stretch",
+            )
+
+        with col_pop:
+            with st.popover("⚡ ব্যাচ মোড", width="stretch"):
+                st.markdown('<div class="pop-sec-head">⚡ একসাথে ৫টি বাক্য লোড</div>', unsafe_allow_html=True)
+                p_c1, p_c2 = st.columns(2, gap="small")
+                with p_c1:
+                    st.button(
+                        f"{active_dialect} (৫টি)",
+                        key="btn_same_5",
+                        on_click=on_load_multi_batch,
+                        kwargs={"same_dialect": True, "count": 5},
+                        width="stretch",
+                    )
+                with p_c2:
+                    st.button(
+                        "৫ জেলা (৫টি)",
+                        key="btn_multi_load",
+                        on_click=on_load_multi_batch,
+                        kwargs={"same_dialect": False, "count": 5},
+                        width="stretch",
+                    )
+                st.checkbox(
+                    "শুধু পূর্ণ অনুবাদসহ বাক্য",
+                    key="only_translated_samples",
+                    on_change=_sync_studio_backup,
+                    help="চালু থাকলে ডেমো/ব্যাচ বাটনে শুধু প্রমিত বাংলা অনুবাদসহ বাক্য লোড হবে",
+                )
+                st.markdown('<div class="pop-divider"></div>', unsafe_allow_html=True)
+                st.markdown('<div class="pop-sec-head">🔍 RAG রিট্রিভার মোড</div>', unsafe_allow_html=True)
+                _rag_opts = ["Unrouted (সেরা অনুবাদ)", "Routed (একই উপভাষা)"]
+                if st.session_state.get("rag_mode_choice") not in _rag_opts:
+                    st.session_state["rag_mode_choice"] = (
+                        _rag_opts[1]
+                        if str(st.session_state.get("rag_mode_choice", "")).startswith("Routed")
+                        else _rag_opts[0]
+                    )
+                st.radio(
+                    "RAG রিট্রিভার মোড",
+                    options=_rag_opts,
+                    key="rag_mode_choice",
+                    horizontal=True,
+                    label_visibility="collapsed",
+                    help="Unrouted ক্রস-ডায়ালেক্ট প্রমিত অনুবাদ খোঁজে; Routed একই উপভাষা থেকে উদাহরণ খোঁজে",
+                )
+                st.markdown('<div class="pop-divider"></div>', unsafe_allow_html=True)
+                st.markdown('<div class="pop-sec-head">📁 ফাইল আপলোড (.txt / .csv · সর্বোচ্চ ৫০)</div>', unsafe_allow_html=True)
+                uploaded_batch = st.file_uploader(
+                    "ব্যাচ ফাইল আপলোড",
+                    type=["txt", "csv"],
+                    key="batch_file_uploader",
+                    label_visibility="collapsed",
+                )
+                if uploaded_batch is not None:
+                    up_lines = _extract_lines_from_upload(uploaded_batch, max_lines=50)
+                    if up_lines:
+                        if st.button(
+                            f"📥 {to_bn(len(up_lines))}টি বাক্য লোড করুন",
+                            key="btn_load_uploaded_batch",
+                            width="stretch",
+                        ):
+                            st.session_state["user_text"] = "\n".join(up_lines)
+                            _sync_studio_backup()
+                            st.toast(f"ফাইল থেকে {to_bn(len(up_lines))}টি বাক্য লোড হয়েছে")
+                            st.rerun()
+                    else:
+                        st.warning("ফাইলে কোনো পাঠযোগ্য বাক্য পাওয়া যায়নি।")
+
+    raw_text = st.session_state.get("user_text", "").strip()
+    input_lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
+    line_count = len(input_lines)
+    word_count = len(raw_text.split()) if raw_text else 0
+    live_acc_bn = to_bn(f"{LIVE_MODEL_INFO['accuracy']:.2f}")
+    is_batch_mode = line_count >= 2
+
+    if is_batch_mode:
+        # Option 1 Layout (Batch): Full-Width Compact Input + Full-Width 2-Column Comparison Grid
+        with st.container(key="ed_soft_batch_input"):
+            current_input = _render_input_pane(line_count, word_count, compact=True)
+        _render_analysis_pane(current_input, live_acc_bn, include_single_header=True)
+    else:
+        # Option 1 Layout (Single): Balanced Side-by-Side Translator
+        col_input, col_output = st.columns([1, 1], gap="large")
+        with col_input:
+            current_input = _render_input_pane(line_count, word_count, compact=False)
+        with col_output:
+            _render_analysis_pane(current_input, live_acc_bn, include_single_header=True)
 
 
 # --- 1. Brand Masthead ---
@@ -1342,8 +1426,12 @@ h_left, h_right = st.columns([8.2, 1.8], vertical_alignment="center")
 with h_left:
     st.markdown(
         '<div class="brand-wrap">'
-        '<div class="brand-identity"><span class="bd-pill">BD</span><span class="brand-headline">BanglaDialect</span></div>'
-        '<div class="brand-subtext">বাংলা আঞ্চলিক উপভাষা শনাক্তকরণ ও প্রমিত রূপান্তর স্টুডিও · ১৩টি উপভাষা</div>'
+        '<div class="brand-identity">'
+        '<span class="bd-pill">BD</span>'
+        f'<span class="brand-headline">BanglaDialect</span>'
+        f'{split_badge_html("NLP", "BanglaLRL-Master", tone="indigo", compact=True)}'
+        '</div>'
+        '<div class="brand-subtext">আঞ্চলিক উপভাষা শনাক্তকরণ ও প্রমিত রূপান্তর · ১৩টি ভাষা</div>'
         '</div>',
         unsafe_allow_html=True,
     )
@@ -1353,252 +1441,41 @@ with h_right:
         st.session_state.theme_mode = "light" if is_dark else "dark"
         st.rerun()
 
-# --- 2. Dialect & Sample Controls ---
-active_dialect = st.session_state.get("selected_dialect_key", "চাটগাঁইয়া")
-active_pool_count = len(TEST_POOLS.get(active_dialect, []))
+st.markdown('<div class="brand-divider"></div>', unsafe_allow_html=True)
 
+# --- 2. Top Navigation ---
+_NAV_MIGRATE = {
+    "✨ অনুবাদ স্টুডিও": NAV_STUDIO,
+    "🗂️ ডেটাসেট (৭৩.৮k+)": NAV_EXPLORER,
+    "📊 মডেল ও মেট্রিক্স (৮৫.২৮%)": NAV_ANALYTICS,
+}
+if st.session_state.get("main_nav_view") in _NAV_MIGRATE:
+    st.session_state["main_nav_view"] = _NAV_MIGRATE[st.session_state["main_nav_view"]]
+elif st.session_state.get("main_nav_view") not in (NAV_STUDIO, NAV_EXPLORER, NAV_ANALYTICS):
+    st.session_state["main_nav_view"] = NAV_STUDIO
+
+active_view = st.segmented_control(
+    "নেভিগেশন",
+    options=[NAV_STUDIO, NAV_EXPLORER, NAV_ANALYTICS],
+    required=True,
+    key="main_nav_view",
+    label_visibility="collapsed",
+    width="stretch",
+)
+if not active_view:
+    active_view = NAV_STUDIO
+
+if active_view == NAV_STUDIO:
+    render_studio_view()
+elif active_view == NAV_EXPLORER:
+    render_dataset_explorer(df_cls, df_parallel, APP_DIR, t)
+else:
+    render_model_analytics(APP_DIR, t)
+
+# --- 3. Footer ---
 st.markdown(
-    f'<div class="section-meta-bar">'
-    f'<span class="section-meta-label">উপভাষা ও নমুনা নির্বাচন</span>'
-    f'<span class="active-dialect-pill">নির্বাচিত: {html.escape(active_dialect)} · {to_bn(active_pool_count)}+ নমুনা</span>'
+    f'<div class="footer-bar">'
+    f'Design and Developed by <span style="font-weight:700; color:{t["TEXT_MAIN"]};">Ohi</span>'
     f'</div>',
     unsafe_allow_html=True,
 )
-
-# Row 1: Top 5 Dialect Chips
-top_cols = st.columns(len(TOP_5_KEYS))
-for idx, key in enumerate(TOP_5_KEYS):
-    with top_cols[idx]:
-        is_active = active_dialect == key
-        btn_type = "primary" if is_active else "secondary"
-        st.button(
-            key,
-            key=f"chip_btn_{idx}",
-            on_click=on_dialect_chip_click,
-            args=(key,),
-            type=btn_type,
-            width="stretch",
-        )
-
-# Row 2: Unified Clean Toolbar
-more_options = [MORE_DROPDOWN_PLACEHOLDER] + [
-    k for k in DIALECT_CATALOG.keys() if k not in TOP_5_KEYS
-]
-
-col_drop, col_same, col_rand, col_pop = st.columns([2.4, 1.15, 1.15, 1.3], gap="small", vertical_alignment="center")
-with col_drop:
-    st.selectbox(
-        "More Dialects Dropdown",
-        options=more_options,
-        key="more_dropdown_choice",
-        on_change=on_dropdown_select,
-        label_visibility="collapsed",
-    )
-
-with col_same:
-    st.button(
-        "নতুন বাক্য",
-        key="btn_same_next",
-        help=f"নির্বাচিত উপভাষা ({active_dialect})-এর আরেকটি Test বাক্য আনুন",
-        on_click=on_same_dialect_next,
-        width="stretch",
-    )
-
-with col_rand:
-    st.button(
-        "এলোমেলো",
-        key="btn_shuffle",
-        help="১৩টি জেলার যেকোনো একটি থেকে নতুন Test বাক্য আনুন",
-        on_click=on_random_shuffle,
-        width="stretch",
-    )
-
-with col_pop:
-    with st.popover("ব্যাচ নমুনা", width="stretch"):
-        st.caption("একসাথে ৫টি বাক্য ইনপুটে লোড করুন")
-        st.button(
-            f"{active_dialect}-এর ৫টি বাক্য",
-            key="btn_same_5",
-            on_click=on_load_multi_batch,
-            kwargs={"same_dialect": True, "count": 5},
-            width="stretch",
-        )
-        st.button(
-            "৫ জেলার ৫টি বাক্য",
-            key="btn_multi_load",
-            on_click=on_load_multi_batch,
-            kwargs={"same_dialect": False, "count": 5},
-            width="stretch",
-        )
-        st.checkbox(
-            "শুধু পূর্ণ অনুবাদসহ উদাহরণ",
-            key="only_translated_samples",
-            help="চালু করলে শুধু যেসব বাক্যের প্রমিত বাংলা অনুবাদ আছে সেগুলো লোড হবে",
-        )
-
-st.write("")
-
-# --- 3. Dual-Pane Editorial Studio ---
-col_input, col_output = st.columns([1, 1], gap="large")
-
-raw_text = st.session_state.get("user_text", "").strip()
-input_lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
-line_count = len(input_lines)
-char_count = len(raw_text)
-word_count = len(raw_text.split()) if raw_text else 0
-
-# --- Left Pane: Input ---
-with col_input:
-    st.markdown(
-        f'<div class="pane-header">'
-        f'<span class="pane-title">আঞ্চলিক ভাষা (ইনপুট)</span>'
-        f'<span class="pane-meta">{to_bn(line_count)} বাক্য · {to_bn(word_count)} শব্দ · {to_bn(char_count)} অক্ষর</span>'
-        f'</div>',
-        unsafe_allow_html=True,
-    )
-
-    current_input = st.text_area(
-        label="Input Area",
-        label_visibility="collapsed",
-        key="user_text",
-        height=240,
-        placeholder="যেকোনো আঞ্চলিক ভাষার ১টি বাক্য লিখুন — অথবা প্রতি লাইনে ১টি করে একাধিক বাক্য পেস্ট করুন...",
-    )
-
-    act1, act2 = st.columns([3, 1], gap="small")
-    with act1:
-        st.button("রূপান্তর ও শনাক্ত করুন", type="primary", width="stretch")
-    with act2:
-        st.button("মুছুন", key="btn_clear", on_click=set_sample_text, args=("",), width="stretch")
-
-# --- Right Pane: Output ---
-with col_output:
-    st.markdown(
-        '<div class="pane-header">'
-        '<span class="pane-title">প্রমিত বাংলা ও শনাক্তকরণ</span>'
-        '<span class="pane-meta">তাৎক্ষণিক বিশ্লেষণ</span>'
-        '</div>',
-        unsafe_allow_html=True,
-    )
-
-    lines_to_analyze = [ln.strip() for ln in current_input.splitlines() if ln.strip()]
-
-    if lines_to_analyze and model is not None:
-        probs_batch = model.predict_proba(lines_to_analyze)
-        results = [analyze_sentence(q, probs=pr) for q, pr in zip(lines_to_analyze, probs_batch)]
-
-        if len(results) == 1:
-            res = results[0]
-            info = res["info"]
-            confidence = res["confidence"]
-            std_text = res["standard_translation"]
-            en_text = res["english_translation"]
-
-            if std_text:
-                trans_escaped = html.escape(std_text)
-                note_html = (
-                    '<div class="translation-note">শব্দভিত্তিক আংশিক রূপান্তর (মূল প্যারালাল ডেটাসেটে অনুবাদ সংরক্ষিত নেই)</div>'
-                    if res["translation_source"] == "lexicon"
-                    else ""
-                )
-            else:
-                trans_escaped = html.escape(res["query"])
-                note_html = '<div class="translation-note">শ্রেণিবিন্যাস টেস্ট বাক্য — প্রমিত অনুবাদ ডেটাসেটে যুক্ত নেই, তবে উপভাষাটি শনাক্ত হয়েছে।</div>'
-
-            en_row = f'<div class="trans-en-text">{html.escape(str(en_text))}</div>' if en_text else ""
-
-            top3_rows = "".join(
-                f'<div class="prob-row">'
-                f'<span>{html.escape(tp["name"])}</span>'
-                f'<div class="prob-track"><div class="prob-fill" style="width:{max(2.0, min(100.0, tp["confidence"])):.1f}%;"></div></div>'
-                f'<span style="text-align:right;">{to_bn(format(tp["confidence"], ".1f"))}%</span>'
-                f'</div>'
-                for tp in res["top_predictions"]
-            )
-
-            card_html = (
-                f'<div class="master-output-card">'
-                f'<div class="output-meta-bar">'
-                f'<div class="dialect-title-large"><span>{html.escape(info["name"])}</span><span class="dialect-region-tag">· {html.escape(info["region"])}</span></div>'
-                f'{confidence_badge_html(confidence)}'
-                f'</div>'
-                f'<div class="translation-body">'
-                f'<div class="trans-sub-label">প্রমিত বাংলা</div>'
-                f'<div class="trans-main-text">{trans_escaped}</div>'
-                f'{en_row}'
-                f'{note_html}'
-                f'</div>'
-                f'<div class="prob-breakdown">'
-                f'<div class="prob-title">সম্ভাব্য উপভাষার অনুপাত</div>'
-                f'{top3_rows}'
-                f'</div>'
-                f'</div>'
-            )
-            st.markdown(card_html, unsafe_allow_html=True)
-
-            copy_payload = std_text or res["query"]
-            if st.button("অনুবাদ কপি করুন", key="copy_btn", width="stretch"):
-                _trigger_clipboard_copy(copy_payload, "প্রমিত অনুবাদ ক্লিপবোর্ডে কপি করা হয়েছে")
-        else:
-            unique_dialects = " · ".join(dict.fromkeys(r["info"]["name"] for r in results))
-            avg_conf = sum(r["confidence"] for r in results) / len(results)
-
-            rows_html = []
-            all_outputs = []
-            for idx, res in enumerate(results, start=1):
-                info = res["info"]
-                q_esc = html.escape(res["query"])
-                std_text = res["standard_translation"]
-                en_text = res["english_translation"]
-
-                if std_text:
-                    tgt_block = f'<div class="batch-tgt">{html.escape(std_text)}</div>'
-                    all_outputs.append(std_text)
-                else:
-                    tgt_block = '<div class="batch-no-trans">প্রমিত অনুবাদ ডেটাসেটে যুক্ত নেই (উপভাষা শনাক্ত হয়েছে)</div>'
-                    all_outputs.append(res["query"])
-
-                en_line = f'<div class="trans-en-text" style="font-size:0.86rem; margin-top:2px;">{html.escape(str(en_text))}</div>' if en_text else ""
-
-                rows_html.append(
-                    f'<div class="batch-row">'
-                    f'<div class="batch-row-top">'
-                    f'<div class="batch-row-left">'
-                    f'<span class="batch-num">{to_bn(f"{idx:02d}")}</span>'
-                    f'<span class="batch-dialect">{html.escape(info["name"])}</span>'
-                    f'<span class="batch-region">· {html.escape(info["region"])}</span>'
-                    f'</div>'
-                    f'{confidence_badge_html(res["confidence"])}'
-                    f'</div>'
-                    f'<div class="batch-src">{q_esc}</div>'
-                    f'{tgt_block}'
-                    f'{en_line}'
-                    f'</div>'
-                )
-
-            shell_html = (
-                f'<div class="batch-shell">'
-                f'<div class="batch-shell-header">'
-                f'<span class="batch-shell-title">{to_bn(len(results))}টি বাক্য বিশ্লেষিত · গড় নিশ্চয়তা {to_bn(f"{avg_conf:.1f}")}%</span>'
-                f'<span class="batch-shell-sub">{html.escape(unique_dialects)}</span>'
-                f'</div>'
-                f'{"".join(rows_html)}'
-                f'</div>'
-            )
-            st.markdown(shell_html, unsafe_allow_html=True)
-
-            if st.button("সব অনুবাদ কপি করুন", key="copy_batch_btn", width="stretch"):
-                _trigger_clipboard_copy("\n".join(all_outputs), "সবগুলো অনুবাদ ক্লিপবোর্ডে কপি করা হয়েছে")
-    else:
-        empty_html = (
-            '<div class="empty-state-card">'
-            '<div class="empty-state-title">ইনপুট অপেক্ষমাণ</div>'
-            '<div class="empty-state-desc">বামে যেকোনো আঞ্চলিক বাক্য লিখুন অথবা ওপর থেকে একটি উপভাষা বেছে নিন।</div>'
-            '</div>'
-        )
-        st.markdown(empty_html, unsafe_allow_html=True)
-
-# --- Minimalist Studio Footer ---
-st.write("")
-footer_html = f'<div class="footer-bar">Designed & Developed by <span style="font-weight:700; color:{TEXT_MAIN};">Ohi</span></div>'
-st.markdown(footer_html, unsafe_allow_html=True)

@@ -12,7 +12,7 @@ This dataset consolidates authentic, peer-reviewed, and community-verified corpo
 | :--- | :--- | :--- | :--- |
 | [`data/master_parallel_corpus.csv`](data/master_parallel_corpus.csv) | CSV / Parquet | **60,019** pairs | Machine Translation (NMT), Normalization, Cross-Lingual Evaluation |
 | [`data/master_dialect_classification.csv`](data/master_dialect_classification.csv) | CSV / Parquet | **73,834** sentences | Dialect Identification (DID), Classification, Domain Adaptation |
-| [`data/master_llm_instruction_dataset.jsonl`](data/master_llm_instruction_dataset.jsonl) | JSONL (Alpaca) | **120,038** pairs | LLM Fine-Tuning (Llama-3, Gemma, Mistral), Zero/Few-shot Benchmark |
+| [`data/master_llm_instruction_dataset.jsonl`](data/master_llm_instruction_dataset.jsonl) | JSONL / Parquet (ZSTD cache) | **120,038** pairs | LLM Fine-Tuning (Llama-3, Gemma, Mistral), Zero/Few-shot Benchmark |
 
 ---
 
@@ -82,6 +82,12 @@ Standard Alpaca instruction format:
 
 ## 🚀 4. How to Use
 
+### Launch Interactive Web Studio (Streamlit):
+```bash
+python -m streamlit run app.py
+```
+Open `http://localhost:8501` in your browser (`.streamlit/config.toml` sets `showEmailPrompt=false` and `gatherUsageStats=false`).
+
 ### Quick Exploration:
 ```bash
 python scripts/explore_dataset.py
@@ -100,10 +106,20 @@ df_cls = pd.read_parquet("data/master_dialect_classification.parquet")
 print(df_cls['label'].value_counts())
 ```
 
-### Running the Baseline Model:
+### Train the Upgraded Live Model (Word + Char-WB TF-IDF + 5-Fold Calibrated LinearSVC):
 ```bash
 python scripts/train_baseline.py
 ```
+* **Cleaned Split:** 62,740 train / 11,072 test across 13 classes (Bengali + Chakma Unicode `T_uni`).
+* **Paper Ref `LinearSVC(C=0.45)`:** **85.28%** Accuracy · **83.10%** Macro-F1 · **85.33%** Weighted-F1 (9.68s).
+* **Live Production `Calibrated LinearSVC (cv=5)`:** **85.44%** Accuracy · **83.25%** Macro-F1 · **85.42%** Weighted-F1 (23.15s) — saved to `models/baseline_dialect_model.joblib` with verified metrics in `models/model_metadata.json`.
+
+### Key Studio & Project Modules:
+* [`core_nlp.py`](core_nlp.py) — Shared multi-script Unicode cleaner/tokenizer, expanded regional lexicon fallback, cached coefficient word-cue explainability, and Dual-Mode Vanilla RAG retriever (`unrouted` / `routed`, dtype-matched `float32`).
+* [`app.py`](app.py) — Interactive Translation Studio (equal side-by-side single mode, full-width 2-column batch grid, live Dual-Mode RAG fallback, neural male TTS via `edge-tts` — `bn-BD-PradeepNeural` / `en-US-AndrewNeural` with `gTTS` fallback & native `st.audio`, `.txt`/`.csv` batch uploader, and CSV download confirmation).
+* [`ui/`](ui/) — Modular theme tokens (`theme.py`), Dataset Explorer (`dataset_explorer.py`, fast Parquet loader for 120k LLM pairs), Model Analytics (`model_analytics.py`, lazy `st.segmented_control` sub-tabs synced live with `models/model_metadata.json`), and verified benchmark tables (`benchmarks.py`).
+* **Precomputed Speed Caches:** `models/rag_index.joblib` (`17.16 MB`, `42,775` cleaned multi-word parallel pairs) and `data/master_llm_instruction_dataset.parquet` (`3.59 MB`, ZSTD cache for `120,038` JSONL records).
+* [`BanglaDialect_Colab_Kaggle.ipynb`](BanglaDialect_Colab_Kaggle.ipynb) — Complete single-file executed Colab notebook containing the full end-to-end NLP lab & project code (Parts I–IX).
 
 ---
 

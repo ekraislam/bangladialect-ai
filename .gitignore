@@ -11,6 +11,17 @@ env/
 data/master_llm_instruction_dataset.jsonl
 exports/
 
+# Local duplicate dataset zip & course/paper PDFs
+BanglaDialect_Dataset_All.zip
+*.pdf
+
+# Paper manuscript & Overleaf sources (kept private/local only)
+# Keep only PNG figures rendered inside the live Streamlit app UI
+paper/*
+!paper/figures/
+paper/figures/*
+!paper/figures/*.png
+
 # OS / IDE / Notebook checkpoints
 .ipynb_checkpoints/
 .DS_Store
